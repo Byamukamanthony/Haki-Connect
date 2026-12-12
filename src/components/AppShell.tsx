@@ -8,6 +8,7 @@ import {
   FileWarning,
   Home,
   LayoutDashboard,
+  LogIn,
   MapPin,
   Menu,
   MessageSquareText,
@@ -292,11 +293,11 @@ export default function AppShell({
               title={user ? `Dashboard (${user.fullName || user.username})` : 'Sign in'}
               className="inline-flex items-center gap-2 rounded-full bg-white border border-[#E4D9F2] hover:border-[#5B2A86] pl-1.5 pr-3 py-1 transition-colors cursor-pointer"
             >
-              <span className="w-7 h-7 rounded-full bg-[#5B2A86] text-white text-[11px] font-bold flex items-center justify-center">
+              <span className="w-8 h-8 rounded-full bg-gradient-to-br from-[#5B2A86] to-[#76509B] text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-[#F2ECF7] shadow-sm">
                 {user ? (
                   (user.fullName || user.username).slice(0, 2).toUpperCase()
                 ) : (
-                  <UserCheck className="w-3.5 h-3.5" />
+                  <LogIn className="w-4 h-4" />
                 )}
               </span>
               <span className="hidden sm:inline text-xs font-semibold text-[#1E1A24]">
@@ -421,7 +422,7 @@ export default function AppShell({
           { path: '/', icon: Home, label: 'Home' },
           { path: '/ask/', icon: MessageSquareText, label: 'Ask AI' },
           { path: '/directory/', icon: Scale, label: 'Lawyers' },
-          { path: '/find/', icon: MapPin, label: 'Map' },
+          { path: '/laws/', icon: BookOpen, label: 'Law Library' },
         ].map((item) => {
           const Icon = item.icon;
           const active = isActive(item.path);
