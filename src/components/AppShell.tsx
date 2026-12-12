@@ -6,7 +6,6 @@ import {
   Briefcase,
   ChevronDown,
   FileWarning,
-  HeartHandshake,
   Home,
   LayoutDashboard,
   MapPin,
@@ -55,7 +54,6 @@ export default function AppShell({
     { path: '/ask/', label: t.nav.ask, icon: MessageSquareText },
     { path: '/directory/', label: t.nav.directory, icon: Scale },
     { path: '/find/', label: t.nav.find, icon: MapPin },
-    { path: '/support/', label: t.nav.support, icon: HeartHandshake },
   ];
 
   const secondaryNav = [
