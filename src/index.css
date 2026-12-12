@@ -75,17 +75,21 @@ h1, h2, h3, .font-display {
 
 /* HakiConnect calm interface system: neutral canvas, intentional purple accents. */
 :root {
-  --haki-purple: #68458A;
-  --haki-purple-dark: #50336F;
-  --haki-lilac: #F7F4F9;
+  --haki-purple: #5B2A86;
+  --haki-purple-dark: #451E68;
+  --haki-lilac: #F2ECF7;
   --haki-border: #E8E7E3;
   --haki-ink: #25242A;
   --haki-muted: #74717A;
 }
-body { background: #F8F8F6; color: #25242A; }
-::selection { background: #E9E0F0; color: #34233F; }
+body { background: #F8F6FA; color: #25242A; }
+::selection { background: #E5D8F0; color: #34233F; }
 :focus-visible { outline: 2px solid #8062A0; outline-offset: 2px; }
 /* Soften repeated panels and remove the heavy card-stack appearance. */
 main article, main section > .rounded-2xl, main section > .rounded-3xl {
   scroll-margin-top: 5rem;
 }
+
+/* Purple identity restored: richer accents on a calm neutral foundation. */
+:root { --haki-purple:#5B2A86; --haki-purple-dark:#451E68; --haki-lilac:#F2ECF7; --haki-purple-soft:#E9DDF2; }
+body { background:#F8F6FA; }
