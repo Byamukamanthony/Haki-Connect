@@ -130,58 +130,62 @@ export default function HomePage({ onNavigate }: HomePageProps) {
 
           {/* 2. Signature Bento Grid — Law-First Visual + 50% Fewer Words */}
           <section className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-            {/* CSS selector 1: Constitutional Arrest & Bail Visual Card (Replaces map route with Scales & 48h Law Graphic) */}
-            <div className="md:col-span-6 rounded-2xl bg-gradient-to-br from-[#4B236C] via-[#5B2A86] to-[#76509B] text-white border border-[#5B2A86] p-5 sm:p-6 flex flex-col justify-between min-h-[215px] sm:min-h-[270px] relative overflow-hidden">
-              {/* Law-native backdrop: subtle radial halo + constitutional scales & 48h beacon */}
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 400 260"
-                className="absolute inset-0 w-full h-full pointer-events-none"
-              >
-                <defs>
-                  <radialGradient id="lawGlow" cx="78%" cy="28%" r="55%">
-                    <stop offset="0%" stopColor="#D8B9F0" stopOpacity="0.30" />
-                    <stop offset="100%" stopColor="#1E1A24" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-                <rect width="400" height="260" fill="url(#lawGlow)" />
-                {/* Architectural legal scales motif (top-right, calm low-contrast watermark) */}
-                <g transform="translate(275, 42)" stroke="#E7D5F5" strokeOpacity="0.24" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="40" y1="8" x2="40" y2="86" />
-                  <line x1="18" y1="86" x2="62" y2="86" />
-                  <line x1="6" y1="26" x2="74" y2="26" />
-                  <path d="M6 26 L-6 54 A12 12 0 0 0 18 54 Z" />
-                  <path d="M74 26 L62 54 A12 12 0 0 0 86 54 Z" />
-                  <circle cx="40" cy="8" r="3" fill="#A87FE0" stroke="none" />
-                </g>
-              </svg>
+            {/* Arrest & Bail — featured legal guidance card */}
+            <div className="md:col-span-6 relative isolate overflow-hidden rounded-[26px] border border-[#5B2A86]/30 bg-gradient-to-br from-[#32164B] via-[#5B2A86] to-[#76509B] p-5 text-white shadow-[0_16px_40px_rgba(69,30,104,0.22)] sm:p-6 flex min-h-[300px] flex-col">
+              <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-16 h-56 w-56 rounded-full border border-white/10" />
+              <div aria-hidden="true" className="pointer-events-none absolute -right-2 top-0 h-40 w-40 rounded-full bg-white/10 blur-3xl" />
 
-              <div className="relative flex items-center justify-between text-xs text-[#E9DDF2] font-semibold">
-                <span>Art. 23</span>
-                <span className="inline-flex items-center gap-1.5 text-[#F5EDF9]">
-                  <span className="w-2 h-2 rounded-full bg-[#A87FE0]" />
-                  Your rights
+              <div className="relative flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2EAF8]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#D9B8F2]" />
+                  Urgent legal guide
+                </span>
+                <span className="rounded-lg border border-white/20 bg-black/10 px-2.5 py-1.5 text-[11px] font-semibold text-white/90">
+                  UGANDA
                 </span>
               </div>
 
-              <div className="relative mt-auto pt-8 flex items-end justify-between gap-3">
-                <div className="max-w-[230px]">
-                  <h2 className="font-display text-2xl sm:text-[26px] font-bold leading-tight">
-                    Arrest &amp; Bail
+              <div className="relative mt-6 grid grid-cols-[1fr_auto] items-center gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E5D4F2]">Know your rights</p>
+                  <h2 className="mt-1 font-display text-[28px] font-extrabold leading-[1.05] tracking-tight sm:text-[34px]">
+                    Arrest <span className="text-[#E4C9F8]">&amp;</span> Bail
                   </h2>
-                  <p className="mt-1 text-xs text-[#E9DDF2]">
-                    48h court rule · Free police bond
+                  <p className="mt-2 max-w-[250px] text-xs leading-relaxed text-white/80 sm:text-sm">
+                    Clear steps for an arrest, police bond and applying for court bail.
                   </p>
                 </div>
+                <div className="flex h-[88px] w-[88px] flex-col items-center justify-center rounded-2xl border border-white/20 bg-white/10 shadow-inner sm:h-[100px] sm:w-[100px]">
+                  <span className="font-display text-[34px] font-extrabold leading-none tracking-tight sm:text-[40px]">48</span>
+                  <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F0E4F8]">Hours</span>
+                </div>
+              </div>
 
+              <div className="relative mt-5 grid grid-cols-2 gap-2">
+                <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E5D4F2]">At the police station</div>
+                  <div className="mt-1 text-sm font-bold">Police bond</div>
+                  <div className="mt-0.5 text-[11px] text-white/75">Free of charge</div>
+                </div>
+                <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E5D4F2]">Before a court</div>
+                  <div className="mt-1 text-sm font-bold">Court bail</div>
+                  <div className="mt-0.5 text-[11px] text-white/75">Granted by a judicial officer</div>
+                </div>
+              </div>
+
+              <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/20 pt-4">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-white">Constitution · Article 23(4)</div>
+                  <div className="mt-0.5 text-[10px] text-white/65">Right to be brought before court within 48 hours</div>
+                </div>
                 <button
                   type="button"
-                  onClick={() =>
-                    launchSituation('family_arrested', 'A family member has been arrested.')
-                  }
-                  className="shrink-0 rounded-full bg-white text-[#4B236C] hover:bg-[#F2ECF7] px-5 py-2.5 text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                  onClick={() => launchSituation('family_arrested', 'A family member has been arrested.')}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#4B236C] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-[#F4ECFA] focus:outline-none focus:ring-2 focus:ring-white/70"
                 >
-                  Open Guide
+                  View guide
+                  <span aria-hidden="true">→</span>
                 </button>
               </div>
             </div>
