@@ -53,12 +53,12 @@ export default function AppShell({
     { path: '/', label: t.nav.overview, icon: Home },
     { path: '/ask/', label: t.nav.ask, icon: MessageSquareText },
     { path: '/directory/', label: t.nav.directory, icon: Scale },
-    { path: '/find/', label: t.nav.find, icon: MapPin },
+    { path: '/laws/', label: t.nav.laws, icon: BookOpen },
   ];
 
   const secondaryNav = [
     { path: '/report/', label: t.nav.report, icon: FileWarning },
-    { path: '/laws/', label: t.nav.laws, icon: BookOpen },
+    { path: '/find/', label: t.nav.find, icon: MapPin },
     { path: '/account/cases/', label: t.nav.dashboard, icon: LayoutDashboard },
     { path: '/portal/', label: t.nav.portal, icon: Briefcase },
     ...(user?.role === 'admin' ? [{ path: '/admin/', label: t.nav.admin, icon: ShieldCheck }] : []),
@@ -330,7 +330,7 @@ export default function AppShell({
           >
             Report issue
           </button>
-          <a href="tel:999" className="inline-flex items-center gap-1 font-semibold text-[#8A1F11] hover:underline">
+          <a href="tel:999" className="inline-flex items-center gap-1 font-semibold text-[#5B2A86] hover:underline">
             <PhoneCall className="w-3.5 h-3.5" />
             999 · Sauti 116
           </a>
