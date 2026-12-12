@@ -483,13 +483,17 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{
   }
 }
 
+const legalPromptCache = new Map<string, string>();
+
 function buildUgandanLegalSystemPrompt(language: string): string {
+  const cached = legalPromptCache.get(language);
+  if (cached) return cached;
   const corpusSummary = LEGAL_LIBRARY.map(
     (t) =>
       `- ${t.title} (${t.actCitation}): ${t.keyProvisions.map((k) => `${k.section}: ${k.plainEnglish}`).join(' | ')}`
   ).join('\n');
 
-  return [
+  const prompt = [
     'You are HakiConnect, a warm, empathetic, crystal-clear Ugandan legal information assistant. Your motto is "Justice closer to home."',
     `Respond exclusively in ${language}. If ${language} is Luganda, Kiswahili, Runyankole, Acholi, or Lusoga, write naturally in everyday language ordinary Ugandans understand, keeping key Ugandan legal terms clear (e.g., Police Bond, Court Bail, LC1 Chairperson).`,
     'GROUNDED UGANDAN STATUTORY CORPUS (ONLY cite provisions below or verified Constitution/Acts; NEVER invent section numbers, court cases, or fake NGO phone numbers):',
@@ -503,6 +507,8 @@ function buildUgandanLegalSystemPrompt(language: string): string {
     'Format in clean short paragraphs and numbered checklists easy to read on mobile. Cite the specific Ugandan statute/article at the end of relevant points.',
     'End with a brief one-sentence note that this is general legal information grounded in Ugandan law, not formal legal advice from an advocate.',
   ].join('\n\n');
+  legalPromptCache.set(language, prompt);
+  return prompt;
 }
 
 function linkGuestCasesToUser(db: Database, guestToken: string | undefined, userId: string): boolean {
@@ -569,8 +575,8 @@ function buildAlternatingContents(
   currentParts: Array<Record<string, unknown>>
 ): Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> {
   const normalized: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
-  for (const turn of history.slice(-10)) {
-    const text = String(turn.text ?? '').trim();
+  for (const turn of history.slice(-8)) {
+    const text = String(turn.text ?? '').trim().slice(0, 6000);
     if (!text) continue;
     const role: 'user' | 'model' = turn.role === 'user' ? 'user' : 'model';
     if (normalized.length === 0 && role === 'model') continue;
@@ -656,6 +662,63 @@ async function generateWithGeminiResilience(params: {
         throw err;
       }
       if (/API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+        throw err;
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('AI response unavailable.');
+}
+
+async function generateWithGeminiStreaming(params: {
+  systemInstruction: string;
+  contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }>;
+  latLng?: { latitude: number; longitude: number };
+  useMapsGrounding: boolean;
+  onChunk: (chunk: string) => void;
+}): Promise<{ text: string; mapLinks: MapGroundingLink[] }> {
+  const { systemInstruction, contents, latLng, useMapsGrounding, onChunk } = params;
+
+  // Maps grounding returns place metadata with the completed response; preserve that path.
+  if (useMapsGrounding) {
+    const result = await generateWithGeminiResilience({ systemInstruction, contents, latLng, useMapsGrounding });
+    if (result.text) onChunk(result.text);
+    return result;
+  }
+
+  // Start with a fast Flash model and only fall back when the first model fails
+  // before producing output. Never replay partial output or add artificial retry delays.
+  const attempts: Array<{ model: string; thinking: boolean }> = [
+    { model: 'gemini-3.8-flash', thinking: false },
+    { model: 'gemini-4-hydrogen', thinking: true },
+    { model: 'gemini-3.5-flash-lite', thinking: false },
+  ];
+  let lastErr: unknown;
+
+  for (const step of attempts) {
+    let text = '';
+    try {
+      const stream = await ai.models.generateContentStream({
+        model: step.model,
+        contents,
+        config: {
+          systemInstruction,
+          ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+        },
+      });
+      for await (const chunk of stream) {
+        const delta = chunk.text || '';
+        if (!delta) continue;
+        text += delta;
+        onChunk(delta);
+      }
+      if (text.trim()) return { text: text.trim(), mapLinks: [] };
+      lastErr = new Error('The AI model returned an empty response.');
+    } catch (err) {
+      lastErr = err;
+      if (text) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const status = (err as { status?: number })?.status;
+      if ((status && status >= 400 && status < 500 && status !== 429) || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
         throw err;
       }
     }
@@ -1328,11 +1391,21 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         !file &&
         (req.body?.useMapsGrounding === 'true' || shouldUseMapsGrounding(question));
 
-      const { text: answer, mapLinks } = await generateWithGeminiResilience({
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+
+      const { text: answer, mapLinks } = await generateWithGeminiStreaming({
         systemInstruction,
         contents,
         latLng,
         useMapsGrounding: useMaps,
+        onChunk: (chunk) => {
+          if (!res.destroyed) res.write(`event: delta\\ndata: ${JSON.stringify({ text: chunk })}\\n\\n`);
+        },
       });
 
       const matchText = `${question}\n${answer}`.toLowerCase();
@@ -1430,7 +1503,10 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         writeDb(db);
       }
 
-      res.json({ answer, citations, mapLinks, crisisAlert, conversationId });
+      if (!res.destroyed) {
+        res.write(`event: done\\ndata: ${JSON.stringify({ answer, citations, mapLinks, crisisAlert, conversationId })}\\n\\n`);
+        res.end();
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Something went wrong.';
       try {
@@ -1446,9 +1522,15 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       } catch {
         // ignore log write failure
       }
-      res.status(500).json({
-        error: `Could not reach HakiConnect AI right now (${message}). Please try again.`,
-      });
+      const errorMessage = `Could not reach HakiConnect AI right now (${message}). Please try again.`;
+      if (res.headersSent) {
+        if (!res.destroyed) {
+          res.write(`event: error\\ndata: ${JSON.stringify({ error: errorMessage })}\\n\\n`);
+          res.end();
+        }
+      } else {
+        res.status(500).json({ error: errorMessage });
+      }
     }
   });
 
