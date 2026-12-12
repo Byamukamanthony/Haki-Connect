@@ -105,10 +105,10 @@ export default function AppShell({
   };
 
   return (
-    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#F7F4FC] text-[#1E1A24] flex flex-col pb-24 md:pb-6">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#F8F8F6] text-[#25242A] flex flex-col pb-24 md:pb-6">
       {/* Clean Minimal Single-Row Top Bar (No pill clutter, generous whitespace) */}
-      <header className="sticky top-0 z-30 bg-[#F7F4FC]/95 backdrop-blur-md border-b border-[#E4D9F2]/60 shrink-0">
-        <div className="mx-auto max-w-[1160px] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E8E7E3] shrink-0">
+        <div className="mx-auto max-w-[1240px] px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Brand */}
           <button
             type="button"
@@ -272,7 +272,7 @@ export default function AppShell({
                               className={`p-2.5 rounded-xl text-xs cursor-pointer transition-colors ${
                                 n.read
                                   ? 'bg-[#FAF8FD] text-[#6B6475]'
-                                  : 'bg-[#F3EEF9] text-[#1E1A24]'
+                                  : 'bg-transparent text-[#6B6475]'
                               }`}
                             >
                               <div className="font-bold text-[#5B2A86]">{n.title}</div>
@@ -310,7 +310,7 @@ export default function AppShell({
       </header>
 
       {/* Main Content Workspace */}
-      <main className="flex-1 mx-auto w-full max-w-[1160px] px-4 sm:px-6 pt-6 pb-8">
+      <main className="flex-1 mx-auto w-full max-w-[1240px] px-4 sm:px-6 pt-5 pb-8">
         {rightRail ? (
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6 items-start">
             <div className="min-w-0 space-y-6">{children}</div>
@@ -416,7 +416,7 @@ export default function AppShell({
 
       {/* Mobile Floating Circular Bottom Bar */}
       <nav
-        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white/95 backdrop-blur-md border border-[#E4D9F2] shadow-lg rounded-full px-3 py-2 flex items-center gap-2"
+        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white/95 backdrop-blur-md border border-[#E8E7E3] shadow-[0_4px_18px_rgba(30,26,36,0.08)] rounded-2xl px-2 py-1.5 flex items-center gap-1"
         aria-label="Mobile dock"
       >
         {[
@@ -437,9 +437,9 @@ export default function AppShell({
               }}
               title={item.label}
               aria-label={item.label}
-              className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#5B2A86] text-white shadow-xs'
+                  ? 'bg-[#EEE8F2] text-[#68458A]'
                   : 'bg-[#F3EEF9] text-[#1E1A24]'
               }`}
             >
