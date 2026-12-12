@@ -96,3 +96,6 @@ body { background:#F8F6FA; }
 
 /* Brand purple sampled from the HakiConnect identity; use consistently across the interface. */
 :root { --haki-purple:#5B2A86; --haki-purple-dark:#451E68; --haki-purple-soft:#E9DDF2; }
+
+/* Keep required map-provider credit legible but visually unobtrusive. */
+.leaflet-control-attribution { font-size: 9px !important; opacity: .78; }
