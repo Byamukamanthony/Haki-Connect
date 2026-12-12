@@ -595,7 +595,7 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
               <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-2">
                 <h3 className="font-display font-bold text-sm text-[#1E1A24]">System Error Log</h3>
                 {data.systemErrors.length === 0 ? (
-                  <p className="text-xs text-[#6B6475]">Zero runtime errors recorded.</p>
+                  <p className="text-xs text-[#6B6475]">No runtime errors.</p>
                 ) : (
                   data.systemErrors.map((err) => (
                     <div key={err.id} className="text-[11px] border-b border-[#E4D9F2] pb-2">
