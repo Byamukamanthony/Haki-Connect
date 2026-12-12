@@ -219,7 +219,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             </button>
           </div>
 
-          <div className="rounded-[24px] bg-white p-4 sm:p-5 shadow-[0_1px_4px_rgba(30,26,36,0.04)] space-y-3">
+          <div className="rounded-2xl bg-white p-4 sm:p-4 shadow-[0_1px_4px_rgba(30,26,36,0.04)] space-y-3">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -335,7 +335,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               return (
                 <article
                   key={p.id}
-                  className="rounded-[24px] bg-white p-5 sm:p-6 shadow-[0_1px_4px_rgba(30,26,36,0.04)] flex flex-col justify-between gap-4"
+                  className="rounded-2xl bg-white p-4 sm:p-4 shadow-[0_1px_4px_rgba(30,26,36,0.04)] flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-start justify-between gap-3">
@@ -415,7 +415,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             if (e.target === e.currentTarget) setSelectedProfile(null);
           }}
         >
-          <div className="bg-white rounded-3xl shadow-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-4 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-display font-bold text-lg text-[#1E1A24]">
@@ -509,7 +509,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             }
           }}
         >
-          <div className="bg-white rounded-3xl shadow-xl max-w-lg w-full p-6 space-y-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-4 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-lg text-[#1E1A24]">
                 Request Referral — {referralTarget.name}
