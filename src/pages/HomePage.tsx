@@ -181,7 +181,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
             </div>
 
             {/* Right Column: Purple AI Strip + 2 Clean Action Tiles */}
-            <div className="md:col-span-6 flex flex-col gap-3.5 sm:gap-4">
+            <div className="md:col-span-6 flex flex-col gap-3">
               <button
                 type="button"
                 onClick={() => onNavigate('/ask/')}
@@ -200,7 +200,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 </span>
               </button>
 
-              <div className="grid grid-cols-2 gap-3 flex-none md:mt-auto">
+              <div className="grid grid-cols-2 gap-3 flex-none">
                 <button
                   type="button"
                   onClick={() => onNavigate('/directory/')}
