@@ -1,6 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { installAuthFetchInterceptor } from './utils/sessionToken';
+
+installAuthFetchInterceptor();
 
 // Two-tier Google Maps Demo Key Quota Defense (Maps JS auth/tile failure listener)
 window.gm_authFailure = () => {

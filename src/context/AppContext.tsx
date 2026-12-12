@@ -7,6 +7,10 @@ import {
   syncUserProfileToFirestore,
 } from '../firebase';
 import type { AppLanguage, AuthUser, NotificationItem } from '../types';
+import {
+  clearClientSessionToken,
+  setClientSessionToken,
+} from '../utils/sessionToken';
 
 interface AppContextValue {
   user: AuthUser | null;
@@ -45,7 +49,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const refreshAuth = useCallback(async () => {
     try {
       const res = await fetch('/api/auth/me');
-      const data = (await res.json()) as { user: AuthUser | null };
+      let data = (await res.json()) as { user: AuthUser | null };
+
+      if (!data.user && auth.currentUser) {
+        try {
+          const idToken = await auth.currentUser.getIdToken();
+          const syncRes = await fetch('/api/auth/firebase', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken }),
+          });
+          if (syncRes.ok) {
+            const syncData = (await syncRes.json()) as {
+              user?: AuthUser;
+              sessionToken?: string;
+            };
+            if (syncData.sessionToken) setClientSessionToken(syncData.sessionToken);
+            if (syncData.user) {
+              data = { user: syncData.user };
+              await syncUserProfileToFirestore(syncData.user);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (!data.user && !auth.currentUser) {
+        clearClientSessionToken();
+      }
+
       setUser(data.user);
       if (data.user) {
         if (
@@ -90,7 +123,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               body: JSON.stringify({ idToken }),
             });
             if (syncRes.ok) {
-              const syncData = (await syncRes.json()) as { user?: AuthUser };
+              const syncData = (await syncRes.json()) as {
+                user?: AuthUser;
+                sessionToken?: string;
+              };
+              if (syncData.sessionToken) setClientSessionToken(syncData.sessionToken);
               if (syncData.user) {
                 await syncUserProfileToFirestore(syncData.user);
                 await refreshAuth();
@@ -137,8 +174,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    await signOutFirebase();
+    clearClientSessionToken();
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore network error during logout
+    }
+    await signOutFirebase().catch(() => undefined);
     setUser(null);
     setNotifications([]);
   }, []);

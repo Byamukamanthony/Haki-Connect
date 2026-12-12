@@ -37,6 +37,7 @@ import type {
   SavedGuidanceItem,
   UserRole,
 } from '../types';
+import { setClientSessionToken } from '../utils/sessionToken';
 
 interface AccountPageProps {
   mode: 'login' | 'signup' | 'cases';
@@ -165,6 +166,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
 
   const handleGoogleSignIn = async () => {
     setAuthError('');
+    setAuthStatus('');
     setBusy(true);
     try {
       const { idToken } = await signInWithGoogleFirebase();
@@ -173,21 +175,46 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ idToken, preferredLanguage: language }),
       });
-      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        sessionToken?: string;
+        error?: string;
+      };
       if (!res.ok || !data.user) {
         setAuthError(data.error || 'Could not complete Google Sign-In.');
         return;
       }
+      setClientSessionToken(data.sessionToken);
       await syncUserProfileToFirestore(data.user);
       await refreshAuth();
       onNavigate('/account/cases/');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In cancelled.';
-      setAuthError(
-        msg.includes('popup')
-          ? 'Sign-in popup was closed or blocked. Please allow popups or sign in with Email.'
-          : msg
-      );
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
+      if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'Your browser blocked the Google sign-in popup. Allow popups for this site or sign in with Email & Password below.'
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setAuthError('Google sign-in popup was closed before completing.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          'This domain is not yet authorized in Firebase Auth for Google popups. You can sign in right below with Email & Password or Phone OTP, or add this domain in Firebase Console -> Authentication -> Settings -> Authorized domains.'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          'Google Sign-In provider is not enabled yet in Firebase Authentication. Sign in with Email & Password or Phone OTP below.'
+        );
+      } else {
+        setAuthError(
+          msg.includes('popup')
+            ? 'Sign-in popup was closed or blocked. Please allow popups or sign in with Email.'
+            : msg
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -196,6 +223,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
+    setAuthStatus('');
     setBusy(true);
     try {
       const res = await fetch('/api/auth/login', {
@@ -203,11 +231,16 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: identifier, password }),
       });
-      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        sessionToken?: string;
+        error?: string;
+      };
       if (!res.ok || !data.user) {
         setAuthError(data.error || 'Incorrect credentials.');
         return;
       }
+      setClientSessionToken(data.sessionToken);
       await refreshAuth();
       onNavigate('/account/cases/');
     } catch {
@@ -220,6 +253,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
   const handleEmailSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
+    setAuthStatus('');
     setBusy(true);
     try {
       const res = await fetch('/api/auth/signup', {
@@ -239,11 +273,16 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           password2,
         }),
       });
-      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        sessionToken?: string;
+        error?: string;
+      };
       if (!res.ok || !data.user) {
         setAuthError(data.error || 'Could not create account.');
         return;
       }
+      setClientSessionToken(data.sessionToken);
       await setLanguage(prefLang);
       await refreshAuth();
       onNavigate(
@@ -282,6 +321,8 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       setOtpSent(true);
       setOtpPreview(data.previewCode || '');
       setAuthStatus(data.message || 'Verification code ready.');
+    } catch {
+      setAuthError('Network error requesting OTP code.');
     } finally {
       setBusy(false);
     }
@@ -302,13 +343,20 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           district,
         }),
       });
-      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        sessionToken?: string;
+        error?: string;
+      };
       if (!res.ok || !data.user) {
         setAuthError(data.error || 'Invalid OTP code.');
         return;
       }
+      setClientSessionToken(data.sessionToken);
       await refreshAuth();
       onNavigate('/account/cases/');
+    } catch {
+      setAuthError('Network error verifying OTP code.');
     } finally {
       setBusy(false);
     }
@@ -318,67 +366,77 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
     e.preventDefault();
     setAuthError('');
     setAuthStatus('');
-    if (resetStep === 'request') {
-      void sendResetEmailFirebase(resetEmail).catch(() => undefined);
-      const res = await fetch('/api/auth/password-reset/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: resetEmail }),
-      });
-      const data = (await res.json()) as {
-        message?: string;
-        previewToken?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        setAuthError(data.error || 'Reset failed.');
-        return;
+    try {
+      if (resetStep === 'request') {
+        void sendResetEmailFirebase(resetEmail).catch(() => undefined);
+        const res = await fetch('/api/auth/password-reset/request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: resetEmail }),
+        });
+        const data = (await res.json()) as {
+          message?: string;
+          previewToken?: string;
+          error?: string;
+        };
+        if (!res.ok) {
+          setAuthError(data.error || 'Reset failed.');
+          return;
+        }
+        setAuthStatus(data.message || 'Recovery code generated.');
+        if (data.previewToken) {
+          setResetPreview(data.previewToken);
+          setResetStep('confirm');
+        }
+      } else {
+        const res = await fetch('/api/auth/password-reset/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: resetEmail, token: resetToken, newPassword: resetNewPass }),
+        });
+        const data = (await res.json()) as { message?: string; error?: string };
+        if (!res.ok) {
+          setAuthError(data.error || 'Could not reset password.');
+          return;
+        }
+        setAuthStatus(data.message || 'Password updated.');
+        setShowReset(false);
+        setResetStep('request');
       }
-      setAuthStatus(data.message || 'Recovery code generated.');
-      if (data.previewToken) {
-        setResetPreview(data.previewToken);
-        setResetStep('confirm');
-      }
-    } else {
-      const res = await fetch('/api/auth/password-reset/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: resetEmail, token: resetToken, newPassword: resetNewPass }),
-      });
-      const data = (await res.json()) as { message?: string; error?: string };
-      if (!res.ok) {
-        setAuthError(data.error || 'Could not reset password.');
-        return;
-      }
-      setAuthStatus(data.message || 'Password updated.');
-      setShowReset(false);
-      setResetStep('request');
+    } catch {
+      setAuthError('Network error while resetting password.');
     }
   };
 
   const saveProfileSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setDashMessage('');
-    const res = await fetch('/api/auth/profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fullName: editName,
-        phone: editPhone,
-        district: editDistrict,
-        town: editTown,
-        village: editVillage,
-        preferredLanguage: editLang,
-      }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { user: AuthUser };
-      await setLanguage(editLang);
-      if (auth.currentUser) {
-        await syncUserProfileToFirestore(data.user);
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: editName,
+          phone: editPhone,
+          district: editDistrict,
+          town: editTown,
+          village: editVillage,
+          preferredLanguage: editLang,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { user: AuthUser };
+        await setLanguage(editLang);
+        if (auth.currentUser) {
+          await syncUserProfileToFirestore(data.user);
+        }
+        await refreshAuth();
+        setDashMessage('Profile, residence details, and preferred language saved.');
+      } else {
+        setDashMessage('Could not update profile. Please try signing in again.');
       }
-      await refreshAuth();
-      setDashMessage('Profile, residence details, and preferred language saved.');
+    } catch {
+      setDashMessage('Network error while saving profile.');
     }
   };
 
@@ -521,7 +579,21 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
               )}
               {otpSent && (
                 <div>
-                  <label className="block text-xs font-bold mb-1">6-Digit Verification Code</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold">6-Digit Verification Code</label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOtpSent(false);
+                        setOtpCode('');
+                        setOtpPreview('');
+                        setAuthStatus('');
+                      }}
+                      className="text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
+                    >
+                      Change number / Resend
+                    </button>
+                  </div>
                   <input
                     required
                     value={otpCode}
@@ -534,7 +606,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-full bg-[#5B2A86] text-white py-3 text-sm font-bold cursor-pointer"
+                className="w-full rounded-full bg-[#5B2A86] text-white py-3 text-sm font-bold cursor-pointer disabled:opacity-60"
               >
                 {otpSent ? 'Verify Code & Sign In' : 'Send OTP Code'}
               </button>

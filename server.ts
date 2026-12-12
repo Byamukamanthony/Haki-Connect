@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import express from 'express';
@@ -384,16 +384,44 @@ const ai = new GoogleGenAI({
   },
 });
 
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  sameSite: 'lax' as const,
-  path: '/',
-  maxAge: 30 * 24 * 60 * 60 * 1000,
-};
+function isHttpsRequest(req: express.Request): boolean {
+  const forwarded = req.get('x-forwarded-proto');
+  if (forwarded) {
+    return forwarded.split(',')[0].trim().toLowerCase() === 'https';
+  }
+  return Boolean(req.secure);
+}
+
+function getCookieOptions(req: express.Request) {
+  const isHttps = isHttpsRequest(req);
+  return {
+    httpOnly: true,
+    sameSite: isHttps ? ('none' as const) : ('lax' as const),
+    secure: isHttps,
+    path: '/',
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  };
+}
+
+function getClearCookieOptions(req: express.Request) {
+  const isHttps = isHttpsRequest(req);
+  return {
+    httpOnly: true,
+    sameSite: isHttps ? ('none' as const) : ('lax' as const),
+    secure: isHttps,
+    path: '/',
+  };
+}
 
 function getAuthenticatedUser(req: express.Request): UserRecord | null {
+  const authHeader = req.get('authorization');
+  const bearerToken =
+    authHeader && authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
   const cookieToken = req.cookies?.haki_session;
-  const payload = verifyToken<{ userId: string }>(cookieToken);
+  const token = bearerToken || cookieToken;
+  const payload = verifyToken<{ userId: string }>(token);
   if (payload?.userId) {
     const db = readDb();
     return db.users.find((u) => u.id === payload.userId) ?? null;
@@ -407,7 +435,7 @@ function getOrSetGuestToken(req: express.Request, res: express.Response): string
     return existing;
   }
   const token = crypto.randomBytes(16).toString('hex');
-  res.cookie('haki_guest', token, COOKIE_OPTIONS);
+  res.cookie('haki_guest', token, getCookieOptions(req));
   return token;
 }
 
@@ -559,8 +587,9 @@ async function startServer() {
       linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id);
       writeDb(db);
 
-      res.cookie('haki_session', signToken({ userId: user.id }), COOKIE_OPTIONS);
-      res.json({ user: toPublicUser(user) });
+      const sessionToken = signToken({ userId: user.id });
+      res.cookie('haki_session', sessionToken, getCookieOptions(req));
+      res.json({ user: toPublicUser(user), sessionToken });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Firebase auth sync failed.' });
     }
@@ -654,8 +683,9 @@ async function startServer() {
     );
     writeDb(db);
 
-    res.cookie('haki_session', signToken({ userId: newUser.id }), COOKIE_OPTIONS);
-    res.json({ user: toPublicUser(newUser) });
+    const sessionToken = signToken({ userId: newUser.id });
+    res.cookie('haki_session', sessionToken, getCookieOptions(req));
+    res.json({ user: toPublicUser(newUser), sessionToken });
   });
 
   app.post('/api/auth/login', rateLimit('auth', 25, 60000), (req, res) => {
@@ -669,6 +699,12 @@ async function startServer() {
         (u.email && u.email.toLowerCase() === identifier) ||
         (u.phone && normalizePhone(u.phone) === normalizePhone(identifier))
     );
+    if (user && !user.passwordHash && user.authProvider === 'google') {
+      res.status(400).json({
+        error: 'This account uses Google Sign-In. Click "Continue with Google" above to sign in.',
+      });
+      return;
+    }
     if (!user || !user.passwordHash || !verifySecret(password, user.passwordHash, user.salt)) {
       res.status(401).json({ error: 'Incorrect email/username or password.' });
       return;
@@ -677,8 +713,9 @@ async function startServer() {
     if (linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id)) {
       writeDb(db);
     }
-    res.cookie('haki_session', signToken({ userId: user.id }), COOKIE_OPTIONS);
-    res.json({ user: toPublicUser(user) });
+    const sessionToken = signToken({ userId: user.id });
+    res.cookie('haki_session', sessionToken, getCookieOptions(req));
+    res.json({ user: toPublicUser(user), sessionToken });
   });
 
   app.post('/api/auth/otp/request', rateLimit('otp', 10, 60000), async (req, res) => {
@@ -787,8 +824,9 @@ async function startServer() {
     linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id);
     writeDb(db);
 
-    res.cookie('haki_session', signToken({ userId: user.id }), COOKIE_OPTIONS);
-    res.json({ user: toPublicUser(user) });
+    const sessionToken = signToken({ userId: user.id });
+    res.cookie('haki_session', sessionToken, getCookieOptions(req));
+    res.json({ user: toPublicUser(user), sessionToken });
   });
 
   app.post('/api/auth/password-reset/request', rateLimit('reset', 10, 60000), (req, res) => {
@@ -893,8 +931,8 @@ async function startServer() {
     res.json({ user: toPublicUser(target) });
   });
 
-  app.post('/api/auth/logout', (_req, res) => {
-    res.clearCookie('haki_session', { path: '/' });
+  app.post('/api/auth/logout', (req, res) => {
+    res.clearCookie('haki_session', getClearCookieOptions(req));
     res.json({ ok: true });
   });
 
@@ -1019,7 +1057,23 @@ async function startServer() {
   });
 
   // ==================== CONVERSATIONAL AI ASSISTANT ====================
-  app.post('/api/ask', rateLimit('ask', 30, 60000), upload.single('document'), async (req, res) => {
+  const handleAskUpload: express.RequestHandler = (req, res, next) => {
+    upload.single('document')(req, res, (err) => {
+      if (err) {
+        const msg =
+          err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+            ? 'Attached file is too large (max 10 MB).'
+            : err instanceof Error
+              ? err.message
+              : 'Could not read attached document.';
+        res.status(400).json({ error: msg });
+        return;
+      }
+      next();
+    });
+  };
+
+  app.post('/api/ask', rateLimit('ask', 30, 60000), handleAskUpload, async (req, res) => {
     try {
       const question = sanitizeText(req.body?.question, 4000);
       const language = sanitizeText(req.body?.language || 'English', 40) || 'English';
@@ -1098,7 +1152,10 @@ async function startServer() {
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents,
-        config: { systemInstruction },
+        config: {
+          systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
       });
 
       const answer = response.text?.trim();
@@ -1107,14 +1164,14 @@ async function startServer() {
         return;
       }
 
-      const qLower = question.toLowerCase();
+      const matchText = `${question}\n${answer}`.toLowerCase();
       const crisisAlert =
-        /arrest|detain|police cell|beaten|torture|domestic violence|abused|rape|defilement|suicide|bleeding|danger|threat/i.test(
-          qLower
+        /arrest|detain|police cell|beaten|torture|domestic violence|abused|rape|defilement|suicide|bleeding|danger|threat|okusibwa|okukubwa|okukwatibwa|kukamatwa|kupigwa|ubakaji|999|116/i.test(
+          matchText
         );
 
       const citations: Array<{ title: string; section: string; pdfUrl?: string; officialUrl?: string }> = [];
-      if (/arrest|detain|bail|bond|police|48 hour|remand|surety/i.test(qLower)) {
+      if (/arrest|detain|bail|bond|police|48 hour|remand|surety|okukwatibwa|okusibwa|poliisi|kukamatwa|dhamana/i.test(matchText)) {
         citations.push({
           title: '1995 Constitution of Uganda',
           section: 'Articles 23, 24, 28 & 34',
@@ -1128,28 +1185,28 @@ async function startServer() {
           officialUrl: 'https://ulii.org/akn/ug/judgment/ugsc/2022/1/eng@2022-07-15',
         });
       }
-      if (/land|evict|bibanja|kibanja|spouse|title|boundary/i.test(qLower)) {
+      if (/land|evict|bibanja|kibanja|spouse|title|boundary|ttaka|okusengula|ardhi|kiwanja/i.test(matchText)) {
         citations.push({
           title: 'Land Act (Cap. 236)',
           section: 'Ss. 2, 27, 29–35, 39–40',
           pdfUrl: '/assets/aistudio/LAND_ACT_8bc51cd3.pdf',
         });
       }
-      if (/domestic|violence|husband|wife|beat|abuse|protection order/i.test(qLower)) {
+      if (/domestic|violence|husband|wife|beat|abuse|protection order|okukubwa|obufumbo|unyanyasaji|ukatili/i.test(matchText)) {
         citations.push({
           title: 'Domestic Violence Act (Cap. 123)',
           section: 'Ss. 2–14',
           pdfUrl: '/assets/aistudio/Domestic_Violence_Act_2c9d6c32.pdf',
         });
       }
-      if (/inherit|will|widow|estate|succession|died|death/i.test(qLower)) {
+      if (/inherit|will|widow|estate|succession|died|death|omusika|ebiraamo|urithi|mjane/i.test(matchText)) {
         citations.push({
           title: 'Succession Act (Cap. 268)',
           section: 'Ss. 22–23, 30–31',
           pdfUrl: '/assets/aistudio/SUCCESSION_ACT_627b1602.pdf',
         });
       }
-      if (/employ|work|salary|wage|dismiss|fired|maternity|leave|harass/i.test(qLower)) {
+      if (/employ|work|salary|wage|dismiss|fired|maternity|leave|harass|omusaala|mulimu|mshahara|kazi/i.test(matchText)) {
         citations.push({
           title: 'Employment Act (Cap. 226)',
           section: 'Ss. 6, 52–56, 64–65C',
@@ -1344,7 +1401,23 @@ async function startServer() {
     res.json({ provider });
   });
 
-  app.post('/api/providers/:id/certificate', certUpload.single('certificate'), (req, res) => {
+  const handleCertUpload: express.RequestHandler = (req, res, next) => {
+    certUpload.single('certificate')(req, res, (err) => {
+      if (err) {
+        const msg =
+          err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+            ? 'Certificate file is too large (max 5 MB).'
+            : err instanceof Error
+              ? err.message
+              : 'Could not upload certificate file.';
+        res.status(400).json({ error: msg });
+        return;
+      }
+      next();
+    });
+  };
+
+  app.post('/api/providers/:id/certificate', handleCertUpload, (req, res) => {
     const user = getAuthenticatedUser(req);
     if (!user) {
       res.status(401).json({ error: 'Authentication required.' });

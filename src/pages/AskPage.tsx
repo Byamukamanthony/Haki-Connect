@@ -45,8 +45,8 @@ const ASK_LANGUAGES: AskLanguage[] = [
   'Lusoga',
 ];
 
-function renderInlineBold(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+function renderInlineFormatting(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
@@ -55,56 +55,108 @@ function renderInlineBold(text: string): React.ReactNode[] {
         </strong>
       );
     }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={idx} className="italic text-[#4A4453]">
+          {part.slice(1, -1)}
+        </em>
+      );
+    }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 }
 
 function FormattedAnswer({ text }: { text: string }) {
-  const blocks = text
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const lines = text.split('\n');
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
 
-  return (
-    <div className="space-y-3 text-[14.5px] leading-[1.68] text-[#2A2433]">
-      {blocks.map((block, idx) => {
-        const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
-        const allBullets = lines.length > 0 && lines.every((l) => /^[-•*]\s+/.test(l));
-        const allNumbered = lines.length > 0 && lines.every((l) => /^\d+[.)]\s+/.test(l));
+  while (i < lines.length) {
+    const raw = lines[i];
+    const line = raw.trim();
 
-        if (allBullets) {
-          return (
-            <ul key={idx} className="space-y-1.5 pl-4 list-disc marker:text-[#5B2A86]">
-              {lines.map((line, lIdx) => (
-                <li key={lIdx}>{renderInlineBold(line.replace(/^[-•*]\s+/, ''))}</li>
-              ))}
-            </ul>
-          );
-        }
+    if (!line) {
+      i++;
+      continue;
+    }
 
-        if (allNumbered) {
-          return (
-            <ol key={idx} className="space-y-1.5 pl-5 list-decimal marker:font-semibold marker:text-[#5B2A86]">
-              {lines.map((line, lIdx) => (
-                <li key={lIdx}>{renderInlineBold(line.replace(/^\d+[.)]\s+/, ''))}</li>
-              ))}
-            </ol>
-          );
-        }
+    if (/^-{3,}$/.test(line) || /^\*{3,}$/.test(line)) {
+      nodes.push(<hr key={`hr-${i}`} className="border-[#E4D9F2]/80 my-2" />);
+      i++;
+      continue;
+    }
 
-        return (
-          <p key={idx}>
-            {lines.map((line, lineIdx) => (
-              <React.Fragment key={lineIdx}>
-                {renderInlineBold(line)}
-                {lineIdx < lines.length - 1 && <br />}
-              </React.Fragment>
-            ))}
-          </p>
-        );
-      })}
-    </div>
-  );
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      nodes.push(
+        <h3 key={`h-${i}`} className="font-display font-bold text-[15px] text-[#1E1A24] pt-1.5">
+          {renderInlineFormatting(headingMatch[1])}
+        </h3>
+      );
+      i++;
+      continue;
+    }
+
+    if (/^[-•*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-•*]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-•*]\s+/, ''));
+        i++;
+      }
+      nodes.push(
+        <ul key={`ul-${i}`} className="space-y-1.5 pl-4 list-disc marker:text-[#5B2A86]">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInlineFormatting(item)}</li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    if (/^\d+[.)]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ''));
+        i++;
+      }
+      nodes.push(
+        <ol
+          key={`ol-${i}`}
+          className="space-y-2 pl-5 list-decimal marker:font-semibold marker:text-[#5B2A86]"
+        >
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInlineFormatting(item)}</li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    const paraLines: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !/^#{1,4}\s+/.test(lines[i].trim()) &&
+      !/^-{3,}$/.test(lines[i].trim()) &&
+      !/^[-•*]\s+/.test(lines[i].trim()) &&
+      !/^\d+[.)]\s+/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i].trim());
+      i++;
+    }
+    nodes.push(
+      <p key={`p-${i}`}>
+        {paraLines.map((pLine, lIdx) => (
+          <React.Fragment key={lIdx}>
+            {renderInlineFormatting(pLine)}
+            {lIdx < paraLines.length - 1 && <br />}
+          </React.Fragment>
+        ))}
+      </p>
+    );
+  }
+
+  return <div className="space-y-2.5 text-[14.5px] leading-[1.68] text-[#2A2433]">{nodes}</div>;
 }
 
 function escapeHtml(input: string): string {
@@ -136,7 +188,15 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     }
     return [];
   });
-  const [conversationId, setConversationId] = useState<string>(() => crypto.randomUUID());
+  const [conversationId, setConversationId] = useState<string>(() => {
+    try {
+      const savedId = sessionStorage.getItem('hakiConversationId');
+      if (savedId) return savedId;
+    } catch {
+      // ignore
+    }
+    return crypto.randomUUID();
+  });
   const [askLang, setAskLang] = useState<AskLanguage>(appLanguage);
   const [question, setQuestion] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -206,18 +266,31 @@ export default function AskPage({ onNavigate }: AskPageProps) {
       if (fileArg) formData.append('document', fileArg);
 
       const res = await fetch('/api/ask', { method: 'POST', body: formData });
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      let data: {
         answer?: string;
         citations?: ChatMessage['citations'];
         crisisAlert?: boolean;
         conversationId?: string;
         error?: string;
-      };
+      } = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = {};
+      }
       if (!res.ok || !data.answer) {
         setError(data.error || 'Could not get an answer right now. Please try again.');
         return;
       }
-      if (data.conversationId) setConversationId(data.conversationId);
+      if (data.conversationId) {
+        setConversationId(data.conversationId);
+        try {
+          sessionStorage.setItem('hakiConversationId', data.conversationId);
+        } catch {
+          // ignore
+        }
+      }
 
       const botMsg: ChatMessage = {
         id: `${Date.now()}-b`,
@@ -304,6 +377,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     if (fileInputRef.current) fileInputRef.current.value = '';
     try {
       sessionStorage.removeItem('hakiChatMessages');
+      sessionStorage.removeItem('hakiConversationId');
     } catch {
       // ignore
     }
