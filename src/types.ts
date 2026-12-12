@@ -90,6 +90,8 @@ export type LegalSpecialty =
 export interface LegalProvider {
   id: string;
   ownerUserId?: string;
+  /** Parent law firm or legal-aid organisation when this is a lawyer profile managed by that institution. */
+  parentProviderId?: string;
   name: string;
   providerType: 'lawyer' | 'law_firm' | 'legal_aid_org';
   district: string;
