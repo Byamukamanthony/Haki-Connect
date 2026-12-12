@@ -415,7 +415,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             if (e.target === e.currentTarget) setSelectedProfile(null);
           }}
         >
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-4 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-md max-w-lg w-full p-4 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-display font-bold text-lg text-[#1E1A24]">
@@ -509,7 +509,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             }
           }}
         >
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-4 space-y-4">
+          <div className="bg-white rounded-2xl shadow-md max-w-lg w-full p-4 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-lg text-[#1E1A24]">
                 Request Referral — {referralTarget.name}
