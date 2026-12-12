@@ -54,6 +54,7 @@ export interface ChatMessage {
   text: string;
   fileName?: string;
   citations?: Array<{ title: string; section: string; pdfUrl?: string; officialUrl?: string }>;
+  mapLinks?: Array<{ title: string; uri: string; snippets?: string[] }>;
   crisisAlert?: boolean;
 }
 

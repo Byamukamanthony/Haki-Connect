@@ -6,7 +6,6 @@ import {
   Map as GoogleMap,
   MapCameraChangedEvent,
   MapCameraProps,
-  Pin,
   useApiLoadingStatus,
 } from '@vis.gl/react-google-maps';
 import {
@@ -411,7 +410,20 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 Tap anywhere on the map or drag the purple pin to the exact village, road, or LC1 area.
               </p>
 
-              <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[290px] bg-[#F3EEF9]">
+              <div className="rounded-3xl overflow-hidden border border-[#E4D9F2] h-[340px] sm:h-[380px] relative bg-[#EAE3F4] shadow-[0_6px_24px_rgba(30,26,36,0.06)]">
+                {!useOsmFallback && MAPS_KEY && (
+                  <button
+                    type="button"
+                    onClick={handleLocateMe}
+                    title="Center on my GPS location"
+                    aria-label="Center on my GPS location"
+                    className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-xl bg-white/95 backdrop-blur-md hover:bg-white text-[#5B2A86] border border-[#E4D9F2] shadow-md px-3 py-2 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    Pin My GPS
+                  </button>
+                )}
+
                 {!useOsmFallback && MAPS_KEY ? (
                   <APIProvider
                     apiKey={MAPS_KEY}
@@ -429,6 +441,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                       gestureHandling="greedy"
                       mapTypeControl={false}
                       streetViewControl={false}
+                      fullscreenControl={false}
                       onClick={(ev) => {
                         const ll = ev.detail.latLng;
                         if (ll) {
@@ -457,7 +470,12 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                         }}
                         title="Selected incident location"
                       >
-                        <Pin background="#5B2A86" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+                        <div className="flex flex-col items-center cursor-grab active:cursor-grabbing">
+                          <div className="rounded-full bg-[#5B2A86] text-white p-2.5 border-2 border-white shadow-[0_8px_18px_rgba(91,42,134,0.38)] ring-4 ring-[#5B2A86]/20">
+                            <MapPin className="w-4 h-4" />
+                          </div>
+                          <div className="w-2.5 h-2.5 rotate-45 -mt-1.5 bg-[#5B2A86] border-r-2 border-b-2 border-white" />
+                        </div>
                       </AdvancedMarker>
                     </GoogleMap>
                   </APIProvider>

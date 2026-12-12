@@ -101,7 +101,7 @@ function RouterView({ quotaExceeded }: { quotaExceeded: boolean }) {
   if (norm.startsWith('/account/signup/')) {
     return <AccountPage mode="signup" onNavigate={navigate} />;
   }
-  if (norm.startsWith('/account/cases/')) {
+  if (norm.startsWith('/account/')) {
     return <AccountPage mode="cases" onNavigate={navigate} />;
   }
 
@@ -121,19 +121,20 @@ export default function App() {
     <ErrorBoundary>
       <AppProvider>
         {quotaExceeded && (
-          <div className="bg-[#FFF6E6] border-b border-[#E4D9F2] px-4 py-2.5 text-center text-xs text-[#1E1A24] font-medium">
-            Google Maps demo quota exceeded. Click &ldquo;Setup Maps Billing&rdquo; in Google AI
-            Studio or enable billing on your API key in the{' '}
-            <a
-              href="https://console.cloud.google.com/project/_/billing/enable"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-bold text-[#5B2A86]"
-            >
-              Google Cloud Console
-            </a>{' '}
-            to switch to your own Google Cloud Project. OpenStreetMap &amp; verified Ugandan
-            institutions remain available below.
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+            <span>
+              Google Maps Platform quota reached. If you are the app owner, visit{' '}
+              <a
+                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-semibold text-amber-950 hover:text-amber-800"
+              >
+                maps developer site
+              </a>{' '}
+              for instructions to update your account. OpenStreetMap &amp; verified Ugandan
+              institutions remain available below.
+            </span>
           </div>
         )}
         <RouterView quotaExceeded={quotaExceeded} />

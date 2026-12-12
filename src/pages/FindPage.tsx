@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   APILoadingStatus,
   APIProvider,
@@ -7,19 +7,25 @@ import {
   Map as GoogleMap,
   MapCameraChangedEvent,
   MapCameraProps,
-  Pin,
+  useAdvancedMarkerRef,
   useApiLoadingStatus,
 } from '@vis.gl/react-google-maps';
 import {
   Building2,
+  Compass,
   ExternalLink,
   Gavel,
+  Landmark,
+  Layers,
   Loader2,
   MapPin,
   Navigation,
   PhoneCall,
+  Scale,
   Search,
+  Shield,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { useApp } from '../context/AppContext';
@@ -50,6 +56,11 @@ interface PlaceSearchResult {
   googleMapsUri?: string;
 }
 
+interface GroundedMapGuideResult {
+  summary: string;
+  mapLinks: Array<{ title: string; uri: string; snippets?: string[] }>;
+}
+
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 
 function distanceKmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -74,6 +85,93 @@ function MapLoadWatcher({ onFail }: { onFail: () => void }) {
   return null;
 }
 
+function PlaceMarkerIcon({
+  item,
+  selected,
+  hovered,
+}: {
+  item: PlaceSearchResult;
+  selected: boolean;
+  hovered: boolean;
+}) {
+  const isVerified = item.source === 'Verified Public Institution';
+  const typeLower = item.type.toLowerCase();
+  const Icon = typeLower.includes('police')
+    ? Shield
+    : typeLower.includes('court')
+      ? Gavel
+      : typeLower.includes('legal') || typeLower.includes('lawyer')
+        ? Scale
+        : Landmark;
+
+  const active = selected || hovered;
+
+  return (
+    <div
+      className={`group flex flex-col items-center transition-transform duration-150 ${
+        active ? 'scale-115' : 'hover:scale-110'
+      }`}
+    >
+      <div
+        className={`flex items-center gap-1.5 rounded-full border-2 border-white shadow-[0_6px_16px_rgba(30,26,36,0.28)] transition-colors ${
+          selected
+            ? 'bg-[#7D3AC1] text-white px-2.5 py-1.5 ring-4 ring-[#5B2A86]/25'
+            : isVerified
+              ? 'bg-[#5B2A86] text-white p-2'
+              : 'bg-[#1E1A24] text-white p-2'
+        }`}
+      >
+        <Icon className="w-3.5 h-3.5 shrink-0" />
+        {selected && (
+          <span className="text-[11px] font-bold max-w-[130px] truncate leading-none">
+            {item.name}
+          </span>
+        )}
+      </div>
+      <div
+        className={`w-2 h-2 rotate-45 -mt-1 border-r border-b border-white ${
+          selected ? 'bg-[#7D3AC1]' : isVerified ? 'bg-[#5B2A86]' : 'bg-[#1E1A24]'
+        }`}
+      />
+    </div>
+  );
+}
+
+type AdvancedMarkerHandle = ReturnType<typeof useAdvancedMarkerRef>[1];
+
+function AnchoredPlaceMarker({
+  item,
+  zIndex,
+  selected,
+  hovered,
+  onHover,
+  onSelect,
+}: {
+  item: PlaceSearchResult;
+  zIndex: number;
+  selected: boolean;
+  hovered: boolean;
+  onHover: (id: string | null) => void;
+  onSelect: (item: PlaceSearchResult, marker: AdvancedMarkerHandle) => void;
+}) {
+  const [markerRef, marker] = useAdvancedMarkerRef();
+
+  return (
+    <AdvancedMarker
+      ref={markerRef}
+      position={{ lat: item.lat, lng: item.lng }}
+      clickable={true}
+      zIndex={zIndex}
+      onClick={() => onSelect(item, marker)}
+      onMouseEnter={() => onHover(item.id)}
+      onMouseLeave={() => onHover(null)}
+      title={item.name}
+    >
+      <PlaceMarkerIcon item={item} selected={selected} hovered={hovered} />
+    </AdvancedMarker>
+  );
+}
+
 export default function FindPage({ onNavigate, quotaExceeded = false }: FindPageProps) {
   const { user, language, t } = useApp();
   const initialCenter =
@@ -95,9 +193,17 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
   const [googlePlaces, setGooglePlaces] = useState<PlaceSearchResult[]>([]);
   const [allInstitutions, setAllInstitutions] = useState<PublicInstitution[]>([]);
   const [selectedMarker, setSelectedMarker] = useState<PlaceSearchResult | null>(null);
+  const [selectedAnchor, setSelectedAnchor] = useState<AdvancedMarkerHandle>(null);
+  const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
+  const [mapTypeId, setMapTypeId] = useState<'roadmap' | 'hybrid'>('roadmap');
   const [locationNotice, setLocationNotice] = useState('');
   const [serverQuotaExceeded, setServerQuotaExceeded] = useState(false);
   const [useOsmFallback, setUseOsmFallback] = useState<boolean>(!MAPS_KEY || quotaExceeded);
+
+  const [aiGuideQuery, setAiGuideQuery] = useState('');
+  const [aiGuideLoading, setAiGuideLoading] = useState(false);
+  const [aiGuideError, setAiGuideError] = useState('');
+  const [aiGuideResult, setAiGuideResult] = useState<GroundedMapGuideResult | null>(null);
 
   const hasInteractedRef = useRef(false);
   const syncedDistrictRef = useRef(false);
@@ -277,7 +383,10 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
       marker.bindPopup(
         `<strong>${item.name}</strong><br/><span style="font-size:11px;color:#5B2A86">${item.source}</span><br/><span style="font-size:11px">${item.address}</span>`
       );
-      marker.on('click', () => setSelectedMarker(item));
+      marker.on('click', () => {
+        setSelectedAnchor(null);
+        setSelectedMarker(item);
+      });
       if (selectedMarker?.id === item.id) {
         marker.openPopup();
       }
@@ -305,6 +414,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         setCamera({ center: nextCoords, zoom: 13 });
         setDistrictFilter('All');
         setSelectedMarker(null);
+        setSelectedAnchor(null);
         setLocationNotice(`Showing justice offices near your GPS location (${lat}, ${lng}).`);
         void fetchNearby(lat, lng, category, queryText);
       },
@@ -319,6 +429,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
     hasInteractedRef.current = true;
     setDistrictFilter(d);
     setSelectedMarker(null);
+    setSelectedAnchor(null);
     if (d !== 'All' && UGANDA_DISTRICT_COORDS[d]) {
       const target = UGANDA_DISTRICT_COORDS[d];
       setCamera({ center: target, zoom: 13 });
@@ -336,12 +447,51 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
     e.preventDefault();
     hasInteractedRef.current = true;
     setSelectedMarker(null);
+    setSelectedAnchor(null);
     void fetchNearby(camera.center.lat, camera.center.lng, category, queryText, districtFilter);
+  };
+
+  const handleAskMapGuide = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = aiGuideQuery.trim();
+    if (!q || aiGuideLoading) return;
+    setAiGuideError('');
+    setAiGuideLoading(true);
+    try {
+      const res = await fetch('/api/places/grounded', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: q,
+          district: districtFilter,
+          lat: camera.center.lat,
+          lng: camera.center.lng,
+        }),
+      });
+      const data = (await res.json()) as {
+        summary?: string;
+        mapLinks?: GroundedMapGuideResult['mapLinks'];
+        error?: string;
+      };
+      if (!res.ok || !data.summary) {
+        setAiGuideError(data.error || 'Could not load AI map guidance right now.');
+        return;
+      }
+      setAiGuideResult({
+        summary: data.summary,
+        mapLinks: data.mapLinks || [],
+      });
+    } catch {
+      setAiGuideError('Network error reaching AI Map Guide.');
+    } finally {
+      setAiGuideLoading(false);
+    }
   };
 
   const focusPlaceOnMap = (item: PlaceSearchResult) => {
     hasInteractedRef.current = true;
     setCamera({ center: { lat: item.lat, lng: item.lng }, zoom: 15 });
+    setSelectedAnchor(null);
     setSelectedMarker(item);
     mapBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
@@ -353,14 +503,21 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
   );
 
   const gmpLang = language === 'Kiswahili' ? 'sw' : 'en';
-  const combinedMarkers: PlaceSearchResult[] = [...verifiedMatches, ...googlePlaces];
+
+  // Sort markers by descending latitude so southern markers naturally stack above northern ones
+  const combinedMarkers = useMemo(() => {
+    return [...verifiedMatches, ...googlePlaces]
+      .sort((a, b) => b.lat - a.lat)
+      .map((item, idx) => ({ item, baseZ: idx + 10 }));
+  }, [verifiedMatches, googlePlaces]);
+
   const pannedFarFromSearch = distanceKmBetween(camera.center, searchedCenter) > 1.8;
 
   return (
     <AppShell currentPath="/find/" onNavigate={onNavigate}>
       <div className="space-y-5">
         {/* Search & Map Card */}
-        <section className="rounded-[28px] bg-white border border-[#E4D9F2]/70 p-5 sm:p-6 shadow-[0_2px_10px_rgba(30,26,36,0.04)] space-y-4">
+        <section className="rounded-[28px] bg-white border border-[#E4D9F2]/80 p-4 sm:p-6 shadow-[0_4px_20px_rgba(30,26,36,0.05)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="font-display text-2xl font-bold text-[#1E1A24]">{t.findTitle}</h1>
@@ -370,7 +527,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               <button
                 type="button"
                 onClick={handleUseMyLocation}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2.5 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2.5 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors shadow-xs"
               >
                 <Navigation className="w-3.5 h-3.5" />
                 {t.useMyLocation}
@@ -452,11 +609,35 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             </div>
           )}
 
-          {/* Interactive Map Canvas */}
+          {/* Interactive Map Viewport */}
           <div
             ref={mapBoxRef}
-            className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[380px] sm:h-[440px] relative bg-[#F3EEF9]"
+            className="rounded-3xl overflow-hidden border border-[#E4D9F2] h-[410px] sm:h-[490px] relative bg-[#EAE3F4] shadow-[0_6px_24px_rgba(30,26,36,0.07)]"
           >
+            {/* Floating Map Layer & GPS Quick Controls (Top-Right) */}
+            {!useOsmFallback && MAPS_KEY && (
+              <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMapTypeId((m) => (m === 'roadmap' ? 'hybrid' : 'roadmap'))}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 backdrop-blur-md hover:bg-white text-[#1E1A24] border border-[#E4D9F2] shadow-md px-3 py-2 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5 text-[#5B2A86]" />
+                  {mapTypeId === 'roadmap' ? 'Satellite' : 'Map'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUseMyLocation}
+                  title="Center on my GPS location"
+                  aria-label="Center on my GPS location"
+                  className="w-9 h-9 rounded-xl bg-white/95 backdrop-blur-md hover:bg-white text-[#5B2A86] border border-[#E4D9F2] shadow-md flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <Compass className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Floating "Search this area" button */}
             {pannedFarFromSearch && (
               <button
                 type="button"
@@ -465,12 +646,30 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                   void fetchNearby(camera.center.lat, camera.center.lng, category, queryText);
                 }}
                 disabled={loading}
-                className="absolute top-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2] shadow-md px-4 py-2 text-xs font-bold cursor-pointer transition-colors"
+                className="absolute top-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md hover:bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2] shadow-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors"
               >
                 {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
                 Search this area
               </button>
             )}
+
+            {/* Compact Floating Legend Bottom-Left */}
+            <div className="pointer-events-none absolute bottom-3 left-3 z-20 hidden sm:flex items-center gap-3 rounded-xl bg-white/92 backdrop-blur-md border border-[#E4D9F2] shadow-sm px-3 py-1.5 text-[11px] font-medium text-[#4A4453]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#5B2A86]" />
+                Verified ({verifiedMatches.length})
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#1E1A24]" />
+                Google Places ({googlePlaces.length})
+              </span>
+              {userLocation && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#2E7D4F]" />
+                  You
+                </span>
+              )}
+            </div>
 
             {!useOsmFallback && MAPS_KEY ? (
               <APIProvider
@@ -486,71 +685,78 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                   internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
                   center={camera.center}
                   zoom={camera.zoom}
+                  mapTypeId={mapTypeId}
                   onCameraChanged={handleCameraChanged}
                   gestureHandling="greedy"
                   mapTypeControl={false}
                   streetViewControl={false}
+                  fullscreenControl={false}
                   style={{ width: '100%', height: '100%' }}
                   className="w-full h-full"
                 >
                   {userLocation && (
-                    <AdvancedMarker position={userLocation} zIndex={120} title="Your GPS location">
-                      <Pin background="#2E7D4F" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+                    <AdvancedMarker position={userLocation} zIndex={1200} title="Your GPS location">
+                      <div className="relative flex items-center justify-center">
+                        <span className="w-7 h-7 rounded-full bg-[#2E7D4F]/25 animate-ping absolute" />
+                        <span className="w-4 h-4 rounded-full bg-[#2E7D4F] border-2 border-white shadow-md relative" />
+                      </div>
                     </AdvancedMarker>
                   )}
 
-                  {combinedMarkers.map((item) => (
-                    <AdvancedMarker
-                      key={`${item.source}-${item.id}`}
-                      position={{ lat: item.lat, lng: item.lng }}
-                      clickable={true}
-                      zIndex={
-                        selectedMarker?.id === item.id
-                          ? 100
-                          : item.source === 'Verified Public Institution'
-                            ? 20
-                            : 10
-                      }
-                      onClick={() => setSelectedMarker(item)}
-                      title={item.name}
-                    >
-                      <Pin
-                        background={
-                          selectedMarker?.id === item.id
-                            ? '#7D3AC1'
-                            : item.source === 'Verified Public Institution'
-                              ? '#5B2A86'
-                              : '#1E1A24'
-                        }
-                        borderColor="#FFFFFF"
-                        glyphColor="#FFFFFF"
+                  {combinedMarkers.map(({ item, baseZ }) => {
+                    const isSelected = selectedMarker?.id === item.id;
+                    const isHovered = hoveredMarkerId === item.id;
+                    const zIndex = isSelected ? 1000 : isHovered ? 900 : baseZ;
+                    return (
+                      <AnchoredPlaceMarker
+                        key={`${item.source}-${item.id}`}
+                        item={item}
+                        zIndex={zIndex}
+                        selected={isSelected}
+                        hovered={isHovered}
+                        onHover={setHoveredMarkerId}
+                        onSelect={(clicked, markerEl) => {
+                          setSelectedMarker(clicked);
+                          setSelectedAnchor(markerEl);
+                        }}
                       />
-                    </AdvancedMarker>
-                  ))}
+                    );
+                  })}
 
                   {selectedMarker && (
                     <InfoWindow
-                      position={{ lat: selectedMarker.lat, lng: selectedMarker.lng }}
-                      pixelOffset={[0, -34]}
-                      onCloseClick={() => setSelectedMarker(null)}
+                      anchor={selectedAnchor ?? undefined}
+                      position={selectedAnchor ? undefined : { lat: selectedMarker.lat, lng: selectedMarker.lng }}
+                      pixelOffset={selectedAnchor ? [0, -4] : [0, -40]}
+                      onCloseClick={() => {
+                        setSelectedMarker(null);
+                        setSelectedAnchor(null);
+                      }}
                     >
-                      <div className="p-1 max-w-[240px] text-[#1E1A24] space-y-1">
+                      <div className="p-1.5 max-w-[260px] text-[#1E1A24] space-y-1.5 font-sans">
                         <div className="text-[11px] font-semibold text-[#5B2A86]">
                           {selectedMarker.source}
                           {selectedMarker.distanceKm > 0 ? ` · ${selectedMarker.distanceKm.toFixed(1)} km` : ''}
                         </div>
-                        <div className="font-bold text-sm leading-snug">{selectedMarker.name}</div>
-                        <div className="text-xs text-[#6B6475]">{selectedMarker.address}</div>
-                        {selectedMarker.phone && (
-                          <a
-                            href={`tel:${selectedMarker.phone.split('/')[0].trim()}`}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#5B2A86] hover:underline pt-0.5"
-                          >
-                            <PhoneCall className="w-3 h-3" />
-                            {selectedMarker.phone}
-                          </a>
+                        <div className="font-bold text-sm leading-snug text-[#1E1A24]">
+                          {selectedMarker.name}
+                        </div>
+                        <div className="text-xs text-[#6B6475] leading-relaxed">
+                          {selectedMarker.address}
+                        </div>
+                        {selectedMarker.hours && (
+                          <div className="text-[11px] text-[#4A4453]">{selectedMarker.hours}</div>
                         )}
-                        <div className="pt-1">
+                        <div className="pt-1 flex flex-wrap items-center gap-3">
+                          {selectedMarker.phone && (
+                            <a
+                              href={`tel:${selectedMarker.phone.split('/')[0].trim()}`}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#F3EEF9] text-[#5B2A86] px-2.5 py-1 text-xs font-bold hover:bg-[#E4D9F2]"
+                            >
+                              <PhoneCall className="w-3 h-3" />
+                              Call
+                            </a>
+                          )}
                           <a
                             href={
                               selectedMarker.googleMapsUri ||
@@ -558,9 +764,9 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                             }
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#1E1A24] hover:text-[#5B2A86] hover:underline"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#5B2A86] text-white px-2.5 py-1 text-xs font-bold hover:bg-[#451E68]"
                           >
-                            Get directions
+                            Directions
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         </div>
@@ -574,22 +780,90 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-[#6B6475]">
+          <div className="flex sm:hidden flex-wrap items-center gap-4 text-xs text-[#6B6475]">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#5B2A86]" />
-              Verified Ugandan Public Institution
+              Verified Ugandan Office
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#1E1A24]" />
               Google Maps Live Place
             </span>
-            {userLocation && (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#2E7D4F]" />
-                Your GPS Location
-              </span>
-            )}
           </div>
+        </section>
+
+        {/* AI Maps Grounding Bar */}
+        <section className="rounded-[24px] bg-white border border-[#E4D9F2]/80 p-4 sm:p-5 space-y-3 shadow-[0_2px_10px_rgba(30,26,36,0.03)]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#5B2A86]" />
+                Ask Map Guide (Powered by Google Maps Data)
+              </h2>
+              <p className="text-xs text-[#6B6475]">
+                Ask where to go right now for police bond, magistrate bail, LC1 letters, or free legal aid in this area.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAskMapGuide} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={aiGuideQuery}
+              onChange={(e) => setAiGuideQuery(e.target.value)}
+              placeholder="e.g. Where can I get free legal aid or report domestic violence near here?"
+              className="flex-1 rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3.5 py-2.5 text-sm outline-none focus:border-[#5B2A86]"
+            />
+            <button
+              type="submit"
+              disabled={aiGuideLoading || !aiGuideQuery.trim()}
+              className="rounded-xl bg-[#5B2A86] hover:bg-[#451E68] disabled:opacity-50 text-white px-5 py-2.5 text-xs font-bold whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              {aiGuideLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <MapPin className="w-3.5 h-3.5" />
+              )}
+              Ask Map Guide
+            </button>
+          </form>
+
+          {aiGuideError && (
+            <div className="rounded-xl bg-[#FDF1EF] text-[#8A1F11] px-3.5 py-2 text-xs font-semibold">
+              {aiGuideError}
+            </div>
+          )}
+
+          {aiGuideResult && (
+            <div className="rounded-2xl bg-[#FAF8FD] border border-[#E4D9F2] p-4 space-y-3">
+              <div className="text-xs sm:text-sm text-[#2A2433] whitespace-pre-line leading-relaxed">
+                {aiGuideResult.summary}
+              </div>
+              {aiGuideResult.mapLinks.length > 0 && (
+                <div className="pt-2 border-t border-[#E4D9F2] grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {aiGuideResult.mapLinks.map((ml, idx) => (
+                    <a
+                      key={idx}
+                      href={ml.uri}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-white border border-[#E4D9F2] hover:border-[#5B2A86] px-3 py-2 text-xs flex items-start justify-between gap-2 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#1E1A24] truncate">{ml.title}</div>
+                        {ml.snippets?.[0] && (
+                          <div className="text-[11px] text-[#6B6475] line-clamp-1 mt-0.5">
+                            {ml.snippets[0]}
+                          </div>
+                        )}
+                      </div>
+                      <ExternalLink className="w-3.5 h-3.5 text-[#5B2A86] shrink-0 mt-0.5" />
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Split Results: Verified Institutions vs Google Maps Places */}
@@ -625,6 +899,8 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               ).map((inst) => (
                 <div
                   key={inst.id}
+                  onMouseEnter={() => setHoveredMarkerId(inst.id)}
+                  onMouseLeave={() => setHoveredMarkerId(null)}
                   className={`rounded-xl border p-3.5 transition-colors ${
                     selectedMarker?.id === inst.id
                       ? 'border-[#5B2A86] bg-[#F3EEF9]/60'
@@ -694,6 +970,8 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                 {googlePlaces.map((p) => (
                   <div
                     key={p.id}
+                    onMouseEnter={() => setHoveredMarkerId(p.id)}
+                    onMouseLeave={() => setHoveredMarkerId(null)}
                     className={`rounded-xl border p-3.5 transition-colors ${
                       selectedMarker?.id === p.id
                         ? 'border-[#1E1A24] bg-[#F3EEF9]/40'

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
@@ -13,6 +14,7 @@ import {
   LEGAL_LIBRARY,
   OFFICIAL_HELPLINES,
   POLICE_BOND_VS_COURT_BAIL,
+  UGANDA_DISTRICT_COORDS,
   VERIFIED_INSTITUTIONS,
   evaluateFamilyPathways,
 } from './src/data/legalCorpus.ts';
@@ -39,7 +41,9 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DATA_DIR = path.resolve(__dirname, '.data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'hakiconnect-data')
+  : path.resolve(__dirname, '.data');
 const PRIVATE_CERTS_DIR = path.join(DATA_DIR, 'private_certs');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SECRET_FILE = path.join(DATA_DIR, 'secret.txt');
@@ -513,7 +517,153 @@ function linkGuestCasesToUser(db: Database, guestToken: string | undefined, user
   return updated;
 }
 
-async function startServer() {
+interface MapGroundingLink {
+  title: string;
+  uri: string;
+  snippets?: string[];
+}
+
+function extractMapsGroundingLinks(response: unknown): MapGroundingLink[] {
+  const chunks = (
+    response as {
+      candidates?: Array<{
+        groundingMetadata?: {
+          groundingChunks?: Array<{
+            maps?: {
+              uri?: string;
+              title?: string;
+              placeAnswerSources?: {
+                reviewSnippets?: Array<{ title?: string; reviewSnippet?: string }>;
+              };
+            };
+          }>;
+        };
+      }>;
+    }
+  )?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+
+  if (!Array.isArray(chunks)) return [];
+  const seen = new Set<string>();
+  const links: MapGroundingLink[] = [];
+  for (const ch of chunks) {
+    const uri = ch?.maps?.uri;
+    if (!uri || seen.has(uri)) continue;
+    seen.add(uri);
+    const snippets = Array.isArray(ch.maps?.placeAnswerSources?.reviewSnippets)
+      ? ch.maps!.placeAnswerSources!.reviewSnippets
+          .map((s) => (s?.reviewSnippet || s?.title || '').trim())
+          .filter(Boolean)
+          .slice(0, 2)
+      : undefined;
+    links.push({
+      title: ch.maps?.title || 'Open place in Google Maps',
+      uri,
+      ...(snippets && snippets.length > 0 ? { snippets } : {}),
+    });
+  }
+  return links;
+}
+
+function buildAlternatingContents(
+  history: Array<{ role: 'user' | 'bot'; text: string }>,
+  currentParts: Array<Record<string, unknown>>
+): Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> {
+  const normalized: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
+  for (const turn of history.slice(-10)) {
+    const text = String(turn.text ?? '').trim();
+    if (!text) continue;
+    const role: 'user' | 'model' = turn.role === 'user' ? 'user' : 'model';
+    if (normalized.length === 0 && role === 'model') continue;
+    const prev = normalized[normalized.length - 1];
+    if (prev && prev.role === role) {
+      prev.parts.push({ text });
+    } else {
+      normalized.push({ role, parts: [{ text }] });
+    }
+  }
+  const prev = normalized[normalized.length - 1];
+  if (prev && prev.role === 'user') {
+    prev.parts.push(...currentParts);
+  } else {
+    normalized.push({ role: 'user', parts: currentParts });
+  }
+  return normalized;
+}
+
+function shouldUseMapsGrounding(question: string): boolean {
+  return /\b(near|nearest|closest|where|location|map|directions|police station|police post|magistrate|high court|court|fida|laspnet|legal aid|justice centre|lc1|pswo|probation|hospital|shelter|office|clinic|kampala|wakiso|entebbe|mukono|jinja|mbale|soroti|lira|gulu|arua|mbarara|fort portal|masaka|hoima|kabale|tororo)\b/i.test(
+    question
+  );
+}
+
+async function generateWithGeminiResilience(params: {
+  systemInstruction: string;
+  contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }>;
+  latLng?: { latitude: number; longitude: number };
+  useMapsGrounding: boolean;
+}): Promise<{ text: string; mapLinks: MapGroundingLink[] }> {
+  const { systemInstruction, contents, latLng, useMapsGrounding } = params;
+
+  if (useMapsGrounding) {
+    try {
+      const grounded = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents,
+        config: {
+          systemInstruction,
+          tools: [{ googleMaps: {} }],
+          ...(latLng ? { toolConfig: { retrievalConfig: { latLng } } } : {}),
+        },
+      });
+      const text = grounded.text?.trim();
+      if (text) {
+        return { text, mapLinks: extractMapsGroundingLinks(grounded) };
+      }
+    } catch {
+      // Gracefully fall back to standard gemini-4-hydrogen if googleMaps tool hits quota or is unsupported for this turn
+    }
+  }
+
+  let lastErr: unknown;
+  const attempts: Array<{ model: string; thinking: boolean; delayMs: number }> = [
+    { model: 'gemini-4-hydrogen', thinking: true, delayMs: 0 },
+    { model: 'gemini-4-hydrogen', thinking: true, delayMs: 550 },
+    { model: 'gemini-3.5-flash-lite', thinking: false, delayMs: 350 },
+  ];
+
+  for (const step of attempts) {
+    if (step.delayMs > 0) {
+      await new Promise((r) => setTimeout(r, step.delayMs));
+    }
+    try {
+      const res = await ai.models.generateContent({
+        model: step.model,
+        contents,
+        config: {
+          systemInstruction,
+          ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+        },
+      });
+      const text = res.text?.trim();
+      if (text) {
+        return { text, mapLinks: extractMapsGroundingLinks(res) };
+      }
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const status = (err as { status?: number })?.status;
+      if (status && status >= 400 && status < 500 && status !== 429) {
+        throw err;
+      }
+      if (/API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+        throw err;
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('AI response unavailable.');
+}
+
+export async function createApp(options: { serverless?: boolean } = {}) {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
@@ -1079,6 +1229,9 @@ async function startServer() {
       const language = sanitizeText(req.body?.language || 'English', 40) || 'English';
       const conversationId = sanitizeText(req.body?.conversationId, 80) || crypto.randomUUID();
       const rawHistory = req.body?.history;
+      const rawLat = req.body?.lat;
+      const rawLng = req.body?.lng;
+      const requestedDistrict = sanitizeText(req.body?.district, 80);
       const file = req.file;
 
       if (!question && !file) {
@@ -1103,41 +1256,42 @@ async function startServer() {
         }
       }
 
-      const user = getAuthenticatedUser(req);
-      const userContext = user?.district
-        ? `User residence context: District ${user.district}${user.town ? `, ${user.town}` : ''}. `
-        : '';
-
-      const systemInstruction = `${userContext}${buildUgandanLegalSystemPrompt(language)}`;
-
-      const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
-      for (const turn of history.slice(-10)) {
-        const text = String(turn.text ?? '').trim();
-        if (!text) continue;
-        contents.push({
-          role: turn.role === 'user' ? 'user' : 'model',
-          parts: [{ text }],
-        });
-      }
-
       const currentParts: Array<Record<string, unknown>> = [];
       if (file) {
+        if (file.size === 0 || file.buffer.length === 0) {
+          res.status(400).json({ error: 'The attached file is empty. Please choose a valid document or image.' });
+          return;
+        }
         const ext = path.extname(file.originalname).toLowerCase();
-        if (ext === '.txt' || file.mimetype === 'text/plain') {
+        const isText =
+          ['.txt', '.csv', '.md'].includes(ext) ||
+          file.mimetype === 'text/plain' ||
+          file.mimetype === 'text/csv';
+        if (isText) {
           currentParts.push({
-            text: `Attached document (${file.originalname}):\n${file.buffer.toString('utf8')}`,
+            text: `Attached document (${file.originalname}):\n${file.buffer.toString('utf8').slice(0, 60000)}`,
           });
         } else {
-          const mimeType =
-            file.mimetype ||
-            (ext === '.pdf'
-              ? 'application/pdf'
-              : ext === '.png'
-                ? 'image/png'
-                : 'image/jpeg');
+          const extMimeMap: Record<string, string> = {
+            '.pdf': 'application/pdf',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.webp': 'image/webp',
+          };
+          const resolvedMime =
+            file.mimetype && Object.values(extMimeMap).includes(file.mimetype)
+              ? file.mimetype
+              : extMimeMap[ext];
+          if (!resolvedMime) {
+            res.status(400).json({
+              error: `Unsupported file format (${ext || file.mimetype || 'unknown'}). Please attach a PDF, PNG, JPG, or TXT file.`,
+            });
+            return;
+          }
           currentParts.push({
             inlineData: {
-              mimeType,
+              mimeType: resolvedMime,
               data: file.buffer.toString('base64'),
             },
           });
@@ -1147,22 +1301,39 @@ async function startServer() {
       currentParts.push({
         text: question || 'Please read and explain this document simply in plain language.',
       });
-      contents.push({ role: 'user', parts: currentParts });
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+      const user = getAuthenticatedUser(req);
+      const effectiveDistrict = requestedDistrict || user?.district || '';
+      const userContext = effectiveDistrict
+        ? `User residence context: District ${effectiveDistrict}${user?.town ? `, ${user.town}` : ''}. `
+        : '';
+
+      const systemInstruction = `${userContext}${buildUgandanLegalSystemPrompt(language)}`;
+      const contents = buildAlternatingContents(history, currentParts);
+
+      const parsedLat = rawLat !== undefined && rawLat !== '' ? Number(rawLat) : NaN;
+      const parsedLng = rawLng !== undefined && rawLng !== '' ? Number(rawLng) : NaN;
+      const districtCoords = effectiveDistrict ? UGANDA_DISTRICT_COORDS[effectiveDistrict] : undefined;
+      const latLng =
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLng) &&
+        Math.abs(parsedLat) <= 90 &&
+        Math.abs(parsedLng) <= 180
+          ? { latitude: parsedLat, longitude: parsedLng }
+          : districtCoords
+            ? { latitude: districtCoords.lat, longitude: districtCoords.lng }
+            : { latitude: 0.3136, longitude: 32.5811 };
+
+      const useMaps =
+        !file &&
+        (req.body?.useMapsGrounding === 'true' || shouldUseMapsGrounding(question));
+
+      const { text: answer, mapLinks } = await generateWithGeminiResilience({
+        systemInstruction,
         contents,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
+        latLng,
+        useMapsGrounding: useMaps,
       });
-
-      const answer = response.text?.trim();
-      if (!answer) {
-        res.status(502).json({ error: 'No answer was returned. Please try again.' });
-        return;
-      }
 
       const matchText = `${question}\n${answer}`.toLowerCase();
       const crisisAlert =
@@ -1234,6 +1405,7 @@ async function startServer() {
             role: 'bot' as const,
             text: answer,
             citations,
+            mapLinks,
             crisisAlert,
           },
         ];
@@ -1258,18 +1430,22 @@ async function startServer() {
         writeDb(db);
       }
 
-      res.json({ answer, citations, crisisAlert, conversationId });
+      res.json({ answer, citations, mapLinks, crisisAlert, conversationId });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Something went wrong.';
-      const db = readDb();
-      db.systemErrors.unshift({
-        id: crypto.randomUUID(),
-        route: '/api/ask',
-        message,
-        createdAt: new Date().toISOString(),
-      });
-      db.systemErrors = db.systemErrors.slice(0, 200);
-      writeDb(db);
+      try {
+        const db = readDb();
+        db.systemErrors.unshift({
+          id: crypto.randomUUID(),
+          route: '/api/ask',
+          message,
+          createdAt: new Date().toISOString(),
+        });
+        db.systemErrors = db.systemErrors.slice(0, 200);
+        writeDb(db);
+      } catch {
+        // ignore log write failure
+      }
       res.status(500).json({
         error: `Could not reach HakiConnect AI right now (${message}). Please try again.`,
       });
@@ -2078,6 +2254,54 @@ async function startServer() {
     res.json({ verifiedMatches, googlePlaces, quotaExceeded });
   });
 
+  app.post('/api/places/grounded', rateLimit('places', 25, 60000), async (req, res) => {
+    try {
+      const query = sanitizeText(req.body?.query, 400);
+      const district = sanitizeText(req.body?.district, 80);
+      const rawLat = req.body?.lat;
+      const rawLng = req.body?.lng;
+      const lat = rawLat === '' || rawLat === null || rawLat === undefined ? NaN : Number(rawLat);
+      const lng = rawLng === '' || rawLng === null || rawLng === undefined ? NaN : Number(rawLng);
+
+      if (!query) {
+        res.status(400).json({ error: 'Please describe the legal or public service office you are looking for.' });
+        return;
+      }
+      if (!process.env.GEMINI_API_KEY) {
+        res.status(500).json({ error: 'AI service is temporarily unavailable.' });
+        return;
+      }
+
+      const latLng =
+        Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+          ? { latitude: lat, longitude: lng }
+          : district && UGANDA_DISTRICT_COORDS[district]
+            ? { latitude: UGANDA_DISTRICT_COORDS[district].lat, longitude: UGANDA_DISTRICT_COORDS[district].lng }
+            : { latitude: 0.3136, longitude: 32.5811 };
+
+      const db = readDb();
+      const nearbyInsts = db.institutions
+        .slice(0, 8)
+        .map((i) => `- ${i.name} (${i.district}, ${i.address}, phone: ${i.phone || 'N/A'})`)
+        .join('\n');
+
+      const prompt = `User location context: ${district && district !== 'All' ? `${district} District, ` : ''}Uganda (${latLng.latitude.toFixed(4)}, ${latLng.longitude.toFixed(4)}).\nVerified Ugandan registry entries near/around Uganda:\n${nearbyInsts}\n\nQuestion: ${query}\nGive a concise, helpful, actionable answer listing real offices, police stations, courts, or legal aid centres in this area, plus practical steps (e.g., bring National ID/LC1 letter; Police 999 / LASPNET 0800 100 155).`;
+
+      const { text: summary, mapLinks } = await generateWithGeminiResilience({
+        systemInstruction:
+          'You are HakiConnect Map Guide for Uganda. Provide practical, accurate local guidance to police stations, courts, LC1/PSWO offices, and legal aid clinics in Uganda.',
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        latLng,
+        useMapsGrounding: true,
+      });
+
+      res.json({ summary, mapLinks });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to fetch grounded map guide.';
+      res.status(500).json({ error: msg });
+    }
+  });
+
   app.get('/api/geocode/reverse', rateLimit('places', 45, 60000), async (req, res) => {
     const rawLat = req.query?.lat;
     const rawLng = req.query?.lng;
@@ -2395,25 +2619,31 @@ async function startServer() {
     next(err);
   });
 
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+  if (!options.serverless) {
+    if (process.env.NODE_ENV !== 'production') {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(__dirname, 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    }
   }
 
-  const PORT = 3000;
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`HakiConnect server running on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  createApp().then((app) => {
+    const PORT = 3000;
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`HakiConnect server running on http://0.0.0.0:${PORT}`);
+    });
+  });
+}
