@@ -312,12 +312,12 @@ export default function AppShell({
       {/* Main Content Workspace */}
       <main className="flex-1 mx-auto w-full max-w-[1240px] px-4 sm:px-6 pt-5 pb-8">
         {rightRail ? (
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6 items-start">
-            <div className="min-w-0 space-y-6">{children}</div>
-            <aside className="space-y-4">{rightRail}</aside>
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4 items-start">
+            <div className="min-w-0 space-y-4">{children}</div>
+            <aside className="space-y-3">{rightRail}</aside>
           </div>
         ) : (
-          <div className="min-w-0 space-y-6">{children}</div>
+          <div className="min-w-0 space-y-4">{children}</div>
         )}
       </main>
 
@@ -414,10 +414,10 @@ export default function AppShell({
         </div>
       )}
 
-      {/* Mobile Floating Circular Bottom Bar */}
+      {/* Full-width mobile navigation: evenly spaced, edge-to-edge and safe-area aware. */}
       <nav
-        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white/95 backdrop-blur-md border border-[#E8E7E3] shadow-[0_4px_18px_rgba(30,26,36,0.08)] rounded-2xl px-2 py-1.5 flex items-center gap-1"
-        aria-label="Mobile dock"
+        className="md:hidden fixed inset-x-0 bottom-0 z-50 w-full bg-white/98 backdrop-blur-md border-t border-[#E8E7E3] shadow-[0_-4px_18px_rgba(30,26,36,0.07)] flex items-stretch gap-0 px-1 pt-1 pb-[env(safe-area-inset-bottom)]"
+        aria-label="Mobile navigation"
       >
         {[
           { path: '/', icon: Home, label: 'Home' },
@@ -437,29 +437,28 @@ export default function AppShell({
               }}
               title={item.label}
               aria-label={item.label}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#EEE8F2] text-[#68458A]'
-                  : 'bg-[#F3EEF9] text-[#1E1A24]'
+              aria-current={active ? 'page' : undefined}
+              className={`flex-1 min-w-0 min-h-[3.6rem] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors cursor-pointer ${
+                active ? 'text-[#68458A] bg-[#F4F0F6]' : 'text-[#77727D] hover:bg-[#F8F7F5]'
               }`}
             >
-              <Icon className="w-5 h-5" />
+              <Icon className="w-[1.15rem] h-[1.15rem]" />
+              <span className="text-[10px] leading-none font-semibold truncate max-w-full">{item.label}</span>
             </button>
           );
         })}
         <button
           type="button"
           onClick={() => setShowMobileMenu((v) => !v)}
-          title={showMobileMenu ? 'Close menu' : 'Open menu'}
-          aria-label={showMobileMenu ? 'Close menu' : 'Open menu'}
+          title={showMobileMenu ? 'Close menu' : 'More services'}
+          aria-label={showMobileMenu ? 'Close menu' : 'More services'}
           aria-expanded={showMobileMenu}
-          className={`w-11 h-11 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-            showMobileMenu
-              ? 'bg-[#5B2A86] text-white'
-              : 'bg-[#1E1A24] text-white'
+          className={`flex-1 min-w-0 min-h-[3.6rem] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 cursor-pointer transition-colors ${
+            showMobileMenu ? 'text-[#68458A] bg-[#F4F0F6]' : 'text-[#77727D] hover:bg-[#F8F7F5]'
           }`}
         >
-          {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          {showMobileMenu ? <X className="w-[1.15rem] h-[1.15rem]" /> : <Menu className="w-[1.15rem] h-[1.15rem]" />}
+          <span className="text-[10px] leading-none font-semibold">More</span>
         </button>
       </nav>
 
