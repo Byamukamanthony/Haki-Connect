@@ -2,9 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BookmarkCheck,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   Copy,
   FileText,
-  HeartHandshake,
+  MapPin,
   Mic,
   Paperclip,
   Plus,
@@ -47,22 +49,49 @@ function renderInlineBold(text: string): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+      return (
+        <strong key={idx} className="font-semibold text-[#1E1A24]">
+          {part.slice(2, -2)}
+        </strong>
+      );
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 }
 
 function FormattedAnswer({ text }: { text: string }) {
-  const paragraphs = text
+  const blocks = text
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean);
 
   return (
-    <div className="space-y-2.5 text-sm leading-relaxed text-[#1E1A24]">
-      {paragraphs.map((para, idx) => {
-        const lines = para.split('\n');
+    <div className="space-y-3 text-[14.5px] leading-[1.68] text-[#2A2433]">
+      {blocks.map((block, idx) => {
+        const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+        const allBullets = lines.length > 0 && lines.every((l) => /^[-•*]\s+/.test(l));
+        const allNumbered = lines.length > 0 && lines.every((l) => /^\d+[.)]\s+/.test(l));
+
+        if (allBullets) {
+          return (
+            <ul key={idx} className="space-y-1.5 pl-4 list-disc marker:text-[#5B2A86]">
+              {lines.map((line, lIdx) => (
+                <li key={lIdx}>{renderInlineBold(line.replace(/^[-•*]\s+/, ''))}</li>
+              ))}
+            </ul>
+          );
+        }
+
+        if (allNumbered) {
+          return (
+            <ol key={idx} className="space-y-1.5 pl-5 list-decimal marker:font-semibold marker:text-[#5B2A86]">
+              {lines.map((line, lIdx) => (
+                <li key={lIdx}>{renderInlineBold(line.replace(/^\d+[.)]\s+/, ''))}</li>
+              ))}
+            </ol>
+          );
+        }
+
         return (
           <p key={idx}>
             {lines.map((line, lineIdx) => (
@@ -119,6 +148,8 @@ export default function AskPage({ onNavigate }: AskPageProps) {
   const [listening, setListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(true);
   const [showArrestGuideCard, setShowArrestGuideCard] = useState(false);
+  const [arrestExpanded, setArrestExpanded] = useState(false);
+  const [showAllPrompts, setShowAllPrompts] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -269,6 +300,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     setSelectedFile(null);
     setError('');
     setShowArrestGuideCard(false);
+    setArrestExpanded(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
     try {
       sessionStorage.removeItem('hakiChatMessages');
@@ -378,25 +410,30 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     };
   };
 
+  const starterSituations = showAllPrompts ? t.situations : t.situations.slice(0, 4);
+
   return (
     <AppShell currentPath="/ask/" onNavigate={onNavigate}>
-      <div className="mx-auto max-w-[820px] space-y-4">
-        {/* Clean Minimal Chat Surface */}
-        <div className="rounded-[28px] bg-white shadow-[0_2px_10px_rgba(30,26,36,0.04)] flex flex-col min-h-[600px] overflow-hidden">
-          {/* Calm Top Toolbar */}
-          <div className="px-6 py-4 border-b border-[#F3EEF9] flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="font-display text-lg font-bold text-[#1E1A24]">Legal Assistant</h1>
-              <p className="text-xs text-[#6B6475]">
-                Grounded in Ugandan Constitution &amp; Acts
+      <div className="mx-auto max-w-[820px]">
+        {/* Calm Unified Legal Assistant Surface */}
+        <div className="rounded-[28px] bg-white border border-[#E4D9F2]/70 shadow-[0_2px_12px_rgba(30,26,36,0.04)] flex flex-col min-h-[calc(100vh-12rem)] sm:min-h-[620px] overflow-hidden">
+          {/* Minimal 2-Zone Header */}
+          <div className="px-5 sm:px-7 py-4 border-b border-[#F3EEF9] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="font-display text-lg sm:text-xl font-bold text-[#1E1A24] truncate">
+                Legal Assistant
+              </h1>
+              <p className="text-xs text-[#6B6475] truncate">
+                Ugandan Constitution &amp; Acts
               </p>
             </div>
-            <div className="flex items-center gap-2">
+
+            <div className="flex items-center gap-2 shrink-0">
               <select
                 aria-label="Response language"
                 value={askLang}
                 onChange={(e) => setAskLang(e.target.value as AskLanguage)}
-                className="rounded-full border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-1.5 text-xs font-semibold text-[#1E1A24] outline-none"
+                className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-xs font-semibold text-[#1E1A24] outline-none focus:border-[#5B2A86]"
               >
                 {ASK_LANGUAGES.map((l) => (
                   <option key={l} value={l}>
@@ -404,69 +441,119 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                onClick={handleNewChat}
-                className="inline-flex items-center gap-1 rounded-full bg-[#F3EEF9] hover:bg-[#E4D9F2] text-[#5B2A86] px-3.5 py-1.5 text-xs font-bold cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New
-              </button>
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] hover:bg-[#E4D9F2] text-[#5B2A86] px-3.5 py-2 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New chat
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Arrest & Bail Guard Strip (Shown contextually on arrest queries) */}
+          {/* Collapsible 48-Hour Rule Summary Strip (Shown only on arrest queries) */}
           {showArrestGuideCard && (
-            <div className="mx-5 mt-4 rounded-2xl bg-[#F3EEF9] p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="font-display font-bold text-xs text-[#5B2A86] flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4" />
-                  48-Hour Rule · Police Bond vs Court Bail
-                </div>
+            <div className="border-b border-[#E4D9F2]/60 bg-[#FAF8FD] px-5 sm:px-7 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setArrestExpanded((v) => !v)}
+                  className="flex items-center gap-2 text-left text-xs font-bold text-[#5B2A86] cursor-pointer min-w-0"
+                >
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    48-Hour Rule · Free Police Bond vs Court Bail
+                  </span>
+                  {arrestExpanded ? (
+                    <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowArrestGuideCard(false)}
-                  className="text-[#6B6475] hover:text-[#1E1A24] cursor-pointer"
+                  aria-label="Dismiss arrest guide"
+                  className="text-[#6B6475] hover:text-[#1E1A24] p-1 cursor-pointer shrink-0"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#4A4453]">
-                <div>
-                  <strong className="text-[#2E7D4F]">Police Bond:</strong>{' '}
-                  {POLICE_BOND_VS_COURT_BAIL.policeBond.cost}
+              {arrestExpanded && (
+                <div className="mt-2.5 pt-2.5 border-t border-[#E4D9F2]/70 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#4A4453]">
+                  <div>
+                    <span className="font-bold text-[#2E7D4F]">Police Bond: </span>
+                    {POLICE_BOND_VS_COURT_BAIL.policeBond.cost}
+                  </div>
+                  <div>
+                    <span className="font-bold text-[#5B2A86]">Court Bail: </span>
+                    {POLICE_BOND_VS_COURT_BAIL.courtBail.requirements}
+                  </div>
                 </div>
-                <div>
-                  <strong className="text-[#5B2A86]">Court Bail:</strong>{' '}
-                  {POLICE_BOND_VS_COURT_BAIL.courtBail.requirements}
-                </div>
-              </div>
+              )}
             </div>
           )}
 
-          {/* Messages */}
-          <div className="flex-1 p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[540px]">
+          {/* Conversation Viewport */}
+          <div className="flex-1 px-5 sm:px-7 py-6 space-y-6 overflow-y-auto">
             {messages.length === 0 && !loading && (
-              <div className="text-center py-8 px-2 space-y-5">
-                <div className="space-y-1.5">
-                  <h2 className="font-display text-2xl font-bold text-[#1E1A24]">
-                    {t.situationsHeading}
+              <div className="max-w-xl mx-auto py-6 sm:py-10 space-y-6">
+                <div className="text-center space-y-1.5">
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1E1A24] text-balance">
+                    How can HakiConnect help?
                   </h2>
-                  <p className="text-xs text-[#6B6475] max-w-md mx-auto">
-                    Describe what happened below, or tap a situation to start.
+                  <p className="text-xs sm:text-sm text-[#6B6475]">
+                    Choose a common situation or ask in your own words below.
                   </p>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-left">
-                  {t.situations.slice(0, 6).map((s) => (
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {starterSituations.map((s) => (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => void sendPrompt(s.label, null)}
-                      className="rounded-2xl bg-[#FAF8FD] hover:bg-[#F3EEF9] px-4 py-3 text-xs font-semibold text-[#1E1A24] transition-colors cursor-pointer"
+                      className="text-left rounded-2xl bg-[#FAF8FD] hover:bg-[#F3EEF9] border border-[#E4D9F2]/60 px-4 py-3.5 transition-colors cursor-pointer"
                     >
-                      {s.label}
+                      <div className="text-[11px] font-medium text-[#6B6475]">{s.category}</div>
+                      <div className="text-xs sm:text-sm font-semibold text-[#1E1A24] mt-0.5">
+                        {s.label}
+                      </div>
                     </button>
                   ))}
+                </div>
+
+                <div className="flex items-center justify-center gap-4 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPrompts((v) => !v)}
+                    className="font-semibold text-[#5B2A86] hover:underline cursor-pointer"
+                  >
+                    {showAllPrompts ? 'Show fewer topics' : 'More topics'}
+                  </button>
+                  <span className="text-[#C9B6E4]" aria-hidden="true">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/laws/')}
+                    className="font-semibold text-[#6B6475] hover:text-[#5B2A86] hover:underline cursor-pointer"
+                  >
+                    Law Library
+                  </button>
+                  <span className="text-[#C9B6E4]" aria-hidden="true">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/directory/')}
+                    className="font-semibold text-[#6B6475] hover:text-[#5B2A86] hover:underline cursor-pointer"
+                  >
+                    Find a Lawyer
+                  </button>
                 </div>
               </div>
             )}
@@ -474,48 +561,51 @@ export default function AskPage({ onNavigate }: AskPageProps) {
             {messages.map((msg, idx) =>
               msg.role === 'user' ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[82%] rounded-2xl rounded-br-sm bg-[#5B2A86] text-white px-4 py-3 text-sm">
+                  <div className="max-w-[85%] sm:max-w-[74%] rounded-2xl rounded-br-sm bg-[#5B2A86] text-white px-4 py-3 text-sm leading-relaxed">
                     <div>{msg.text}</div>
                     {msg.fileName && (
-                      <div className="mt-1.5 text-xs opacity-90 flex items-center gap-1">
-                        <Paperclip className="w-3.5 h-3.5" />
-                        {msg.fileName}
+                      <div className="mt-1.5 text-xs opacity-90 flex items-center gap-1.5">
+                        <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{msg.fileName}</span>
                       </div>
                     )}
                   </div>
                 </div>
               ) : (
-                <div key={msg.id} className="space-y-3">
-                  <div className="rounded-2xl bg-[#FAF8FD] p-5">
-                    {msg.crisisAlert && (
-                      <div className="text-xs font-bold text-[#8A1F11] mb-2">
-                        Urgent Help: Police 999 / 112 · Sauti 116 · LASPNET 0800 100 155
-                      </div>
-                    )}
-                    <FormattedAnswer text={msg.text} />
+                <div key={msg.id} className="rounded-2xl bg-[#FAF8FD] border border-[#E4D9F2]/60 p-5 sm:p-6 space-y-4">
+                  {msg.crisisAlert && (
+                    <div className="rounded-xl bg-[#FDF1EF] px-3.5 py-2.5 text-xs font-bold text-[#8A1F11]">
+                      Urgent Help: Police 999 / 112 · Sauti 116 · LASPNET 0800 100 155
+                    </div>
+                  )}
 
-                    {msg.citations && msg.citations.length > 0 && (
-                      <div className="mt-3 pt-3 border-t border-[#E4D9F2] flex flex-wrap gap-3 text-xs">
-                        {msg.citations.map((cit, cIdx) => (
-                          <a
-                            key={cIdx}
-                            href={cit.pdfUrl || cit.officialUrl || '/laws/'}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-[#5B2A86] hover:underline"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            {cit.title} ({cit.section})
-                          </a>
-                        ))}
-                      </div>
-                    )}
+                  <FormattedAnswer text={msg.text} />
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {msg.citations && msg.citations.length > 0 && (
+                    <div className="pt-3 border-t border-[#E4D9F2]/70 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#6B6475]">
+                      {msg.citations.map((cit, cIdx) => (
+                        <a
+                          key={cIdx}
+                          href={cit.pdfUrl || cit.officialUrl || '/laws/'}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 font-semibold text-[#5B2A86] hover:underline"
+                        >
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {cit.title} · {cit.section}
+                          </span>
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="pt-3 border-t border-[#E4D9F2]/70 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => void copyAnswer(msg)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer transition-colors"
                       >
                         <Copy className="w-3.5 h-3.5" />
                         {copiedId === msg.id ? 'Copied' : 'Copy'}
@@ -523,26 +613,49 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                       <button
                         type="button"
                         onClick={() => speakAnswer(msg)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer transition-colors"
                       >
-                        {speakingId === msg.id ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                        {speakingId === msg.id ? (
+                          <Square className="w-3.5 h-3.5" />
+                        ) : (
+                          <Volume2 className="w-3.5 h-3.5" />
+                        )}
                         {speakingId === msg.id ? 'Stop' : 'Listen'}
                       </button>
                       <button
                         type="button"
                         onClick={() => saveAsPdf(idx)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer transition-colors"
                       >
-                        <FileText className="w-3.5 h-3.5" />
-                        PDF
+                        <BookOpen className="w-3.5 h-3.5" />
+                        Print / PDF
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('/directory/')}
+                        className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-[#6B6475] hover:text-[#5B2A86] px-2 py-1.5 cursor-pointer"
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                        Lawyers
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('/find/')}
+                        className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-[#6B6475] hover:text-[#5B2A86] px-2 py-1.5 cursor-pointer"
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        Map
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleSaveGuidance(msg, idx)}
-                        className="inline-flex items-center gap-1 text-xs font-bold px-3.5 py-1.5 rounded-full bg-[#5B2A86] text-white cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white cursor-pointer transition-colors"
                       >
                         <BookmarkCheck className="w-3.5 h-3.5" />
-                        {savedId === msg.id ? 'Saved' : 'Save Guidance'}
+                        {savedId === msg.id ? 'Saved' : 'Save'}
                       </button>
                     </div>
                   </div>
@@ -551,47 +664,51 @@ export default function AskPage({ onNavigate }: AskPageProps) {
             )}
 
             {loading && (
-              <div className="rounded-2xl bg-[#F3EEF9] px-4 py-3 text-xs font-semibold text-[#5B2A86] inline-block">
+              <div className="inline-flex items-center gap-2 rounded-2xl bg-[#F3EEF9] px-4 py-3 text-xs font-semibold text-[#5B2A86]">
+                <span className="w-2 h-2 rounded-full bg-[#5B2A86] animate-ping" />
                 Reviewing Ugandan laws...
               </div>
             )}
             <div ref={endRef} />
           </div>
 
-          {/* Composer */}
+          {/* Clean Bottom Composer */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void sendPrompt(question, selectedFile);
             }}
-            className="p-4 sm:p-5 border-t border-[#F3EEF9] bg-white space-y-2"
+            className="px-4 sm:px-7 py-4 border-t border-[#F3EEF9] bg-white space-y-2.5"
           >
             {selectedFile && (
-              <div className="inline-flex items-center gap-2 rounded-full bg-[#F3EEF9] px-3 py-1 text-xs font-semibold text-[#5B2A86]">
+              <div className="inline-flex items-center gap-2 rounded-xl bg-[#F3EEF9] px-3 py-1.5 text-xs font-semibold text-[#5B2A86]">
                 <Paperclip className="w-3.5 h-3.5" />
-                <span>{selectedFile.name}</span>
+                <span className="truncate max-w-[220px]">{selectedFile.name}</span>
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedFile(null);
                     if (fileInputRef.current) fileInputRef.current.value = '';
                   }}
+                  aria-label="Remove attachment"
                   className="cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
+
             {error && (
-              <div className="rounded-xl bg-[#FDF1EF] text-[#8A1F11] px-3 py-2 text-xs font-semibold">
+              <div className="rounded-xl bg-[#FDF1EF] text-[#8A1F11] px-3.5 py-2 text-xs font-semibold">
                 {error}
               </div>
             )}
-            <div className="flex items-end gap-2 bg-[#FAF8FD] rounded-2xl p-2 focus-within:ring-2 focus-within:ring-[#5B2A86]/30">
+
+            <div className="flex items-center gap-2 bg-[#FAF8FD] border border-[#E4D9F2]/80 rounded-2xl p-1.5 focus-within:border-[#5B2A86] transition-colors">
               <label
                 htmlFor="askDocUpload"
                 title="Attach PDF or image"
-                className="w-10 h-10 rounded-xl bg-white text-[#5B2A86] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-xl hover:bg-white text-[#5B2A86] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
               >
                 <Paperclip className="w-4 h-4" />
               </label>
@@ -615,15 +732,17 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                   }
                 }}
                 placeholder={listening ? 'Listening...' : 'Describe your legal question...'}
-                className="flex-1 resize-none outline-none text-sm py-2.5 px-1 bg-transparent"
+                className="flex-1 resize-none outline-none text-sm py-2 px-1 bg-transparent text-[#1E1A24] placeholder:text-[#6B6475]"
               />
               {speechSupported && (
                 <button
                   type="button"
                   onClick={toggleMic}
                   title="Voice input"
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 cursor-pointer ${
-                    listening ? 'bg-[#8A1F11] text-white' : 'bg-white text-[#5B2A86]'
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                    listening
+                      ? 'bg-[#8A1F11] text-white'
+                      : 'hover:bg-white text-[#5B2A86]'
                   }`}
                 >
                   <Mic className="w-4 h-4" />
@@ -631,44 +750,14 @@ export default function AskPage({ onNavigate }: AskPageProps) {
               )}
               <button
                 type="submit"
-                disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] disabled:opacity-50 text-white px-4 h-10 text-xs font-bold cursor-pointer shrink-0"
+                disabled={loading || (!question.trim() && !selectedFile)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] disabled:opacity-45 text-white px-4 h-10 text-xs font-bold cursor-pointer shrink-0 transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Send</span>
               </button>
             </div>
           </form>
-        </div>
-
-        {/* Minimal Quiet Next-Step Bar Beneath Chat */}
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          <button
-            type="button"
-            onClick={() => onNavigate('/directory/')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
-          >
-            <Scale className="w-3.5 h-3.5" />
-            Find Verified Lawyer / Legal Aid
-          </button>
-          <span className="text-[#C9B6E4]">&middot;</span>
-          <button
-            type="button"
-            onClick={() => onNavigate('/support/')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
-          >
-            <HeartHandshake className="w-3.5 h-3.5" />
-            Family Needs Assessment
-          </button>
-          <span className="text-[#C9B6E4]">&middot;</span>
-          <button
-            type="button"
-            onClick={() => onNavigate('/laws/')}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            Read Law PDFs
-          </button>
         </div>
       </div>
     </AppShell>

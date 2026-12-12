@@ -30,6 +30,29 @@ export const UGANDA_DISTRICTS: string[] = [
   'Moroto',
 ];
 
+export const UGANDA_DISTRICT_COORDS: Record<string, { lat: number; lng: number }> = {
+  Kampala: { lat: 0.3136, lng: 32.5811 },
+  Wakiso: { lat: 0.3991, lng: 32.4789 },
+  Mukono: { lat: 0.3533, lng: 32.7553 },
+  Jinja: { lat: 0.4244, lng: 33.2041 },
+  Mbarara: { lat: -0.6072, lng: 30.6545 },
+  Gulu: { lat: 2.7724, lng: 32.2881 },
+  Lira: { lat: 2.2499, lng: 32.8998 },
+  Mbale: { lat: 1.0821, lng: 34.175 },
+  Arua: { lat: 3.0201, lng: 30.9111 },
+  Masaka: { lat: -0.3338, lng: 31.7341 },
+  'Fort Portal (Kabarole)': { lat: 0.671, lng: 30.275 },
+  Hoima: { lat: 1.4331, lng: 31.3524 },
+  Soroti: { lat: 1.7146, lng: 33.6111 },
+  Kabale: { lat: -1.2486, lng: 29.9899 },
+  'Entebbe (Wakiso)': { lat: 0.0512, lng: 32.4637 },
+  Tororo: { lat: 0.6929, lng: 34.181 },
+  Iganga: { lat: 0.6092, lng: 33.4686 },
+  Kasese: { lat: 0.1833, lng: 30.0833 },
+  Masindi: { lat: 1.6744, lng: 31.715 },
+  Moroto: { lat: 2.5345, lng: 34.6666 },
+};
+
 export const LEGAL_SPECIALTIES: LegalSpecialty[] = [
   'Criminal law',
   'Family law',

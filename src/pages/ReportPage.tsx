@@ -1,8 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   APIProvider,
   AdvancedMarker,
   Map as GoogleMap,
+  MapCameraChangedEvent,
+  MapCameraProps,
   Pin,
 } from '@vis.gl/react-google-maps';
 import {
@@ -16,7 +18,7 @@ import {
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { useApp } from '../context/AppContext';
-import { UGANDA_DISTRICTS } from '../data/legalCorpus';
+import { UGANDA_DISTRICT_COORDS, UGANDA_DISTRICTS } from '../data/legalCorpus';
 import { syncCaseToFirestore } from '../firebase';
 import type { CaseItem } from '../types';
 
@@ -38,13 +40,20 @@ const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 
 export default function ReportPage({ onNavigate, quotaExceeded = false }: ReportPageProps) {
   const { user } = useApp();
-  const [coords, setCoords] = useState<{ lat: number; lng: number }>({
-    lat: 0.3136,
-    lng: 32.5811,
+  const initialCoords =
+    user?.district && UGANDA_DISTRICT_COORDS[user.district]
+      ? UGANDA_DISTRICT_COORDS[user.district]
+      : { lat: 0.3136, lng: 32.5811 };
+
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>(initialCoords);
+  const [camera, setCamera] = useState<MapCameraProps>({
+    center: initialCoords,
+    zoom: 13,
   });
   const [place, setPlace] = useState(
     user?.district ? `${user.town ? `${user.town}, ` : ''}${user.district}` : 'Kampala Central, Uganda'
   );
+  const [geoNotice, setGeoNotice] = useState('');
   const [disputeType, setDisputeType] = useState('Land');
   const [description, setDescription] = useState('');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -62,15 +71,13 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
 
   const useOsmFallback = !MAPS_KEY || quotaExceeded;
 
-  const reverseLookupPlace = async (lat: number, lng: number) => {
+  const reverseLookupPlace = useCallback(async (lat: number, lng: number) => {
     try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14`
-      );
+      const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`);
       if (res.ok) {
-        const data = (await res.json()) as { display_name?: string };
-        if (data.display_name) {
-          setPlace(data.display_name.split(',').slice(0, 3).join(', '));
+        const data = (await res.json()) as { address?: string };
+        if (data.address) {
+          setPlace(data.address);
           return;
         }
       }
@@ -78,7 +85,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
       // ignore offline reverse geocoding failure
     }
     setPlace(`Uganda (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-  };
+  }, []);
 
   useEffect(() => {
     if (!useOsmFallback) {
@@ -101,31 +108,62 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
       const mk = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(m);
       mk.on('dragend', () => {
         const pos = mk.getLatLng();
-        setCoords({ lat: Number(pos.lat.toFixed(5)), lng: Number(pos.lng.toFixed(5)) });
-        void reverseLookupPlace(pos.lat, pos.lng);
+        const next = { lat: Number(pos.lat.toFixed(5)), lng: Number(pos.lng.toFixed(5)) };
+        setCoords(next);
+        setCamera({ center: next, zoom: m.getZoom() });
+        void reverseLookupPlace(next.lat, next.lng);
       });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       m.on('click', (e: any) => {
-        mk.setLatLng(e.latlng);
-        setCoords({ lat: Number(e.latlng.lat.toFixed(5)), lng: Number(e.latlng.lng.toFixed(5)) });
-        void reverseLookupPlace(e.latlng.lat, e.latlng.lng);
+        const next = { lat: Number(e.latlng.lat.toFixed(5)), lng: Number(e.latlng.lng.toFixed(5)) };
+        mk.setLatLng(next);
+        setCoords(next);
+        void reverseLookupPlace(next.lat, next.lng);
       });
       leafletMapRef.current = m;
       leafletMarkerRef.current = mk;
     } else {
-      leafletMapRef.current.setView([coords.lat, coords.lng]);
+      leafletMapRef.current.setView([camera.center.lat, camera.center.lng], camera.zoom || 13);
       leafletMarkerRef.current?.setLatLng([coords.lat, coords.lng]);
     }
-  }, [useOsmFallback, coords.lat, coords.lng]);
+  }, [useOsmFallback, coords.lat, coords.lng, camera.center.lat, camera.center.lng, camera.zoom, reverseLookupPlace]);
+
+  const handleCameraChanged = useCallback((ev: MapCameraChangedEvent) => {
+    setCamera(ev.detail);
+  }, []);
 
   const handleLocateMe = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      const lat = Number(pos.coords.latitude.toFixed(5));
-      const lng = Number(pos.coords.longitude.toFixed(5));
-      setCoords({ lat, lng });
-      void reverseLookupPlace(lat, lng);
-    });
+    if (!navigator.geolocation) {
+      setGeoNotice('Geolocation is unavailable in this browser. Pick a district or click the map.');
+      return;
+    }
+    setGeoNotice('Detecting GPS coordinates...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        const next = { lat, lng };
+        setCoords(next);
+        setCamera({ center: next, zoom: 15 });
+        setGeoNotice(`Pinned your GPS location (${lat}, ${lng}).`);
+        void reverseLookupPlace(lat, lng);
+      },
+      () => {
+        setGeoNotice('Location permission declined. Click anywhere on the map or jump to your district.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleDistrictJump = (districtName: string) => {
+    if (!districtName) return;
+    setPlace(`${districtName}, Uganda`);
+    const target = UGANDA_DISTRICT_COORDS[districtName];
+    if (target) {
+      setCoords(target);
+      setCamera({ center: target, zoom: 13 });
+      setGeoNotice(`Moved map pin to ${districtName} District.`);
+    }
   };
 
   const handleVoice = () => {
@@ -204,252 +242,271 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
             Call 999
           </a>
         </div>
-      {submittedCase ? (
-        <section className="rounded-2xl bg-white border border-[#2E7D4F]/40 p-6 space-y-4 shadow-xs">
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#E8F5EE] text-[#2E7D4F] px-3 py-1 text-xs font-bold">
-            <CheckCircle2 className="w-4 h-4" />
-            Report Received &amp; Tracked
-          </div>
-          <h2 className="font-display text-2xl font-bold text-[#1E1A24]">
-            Case Number: <span className="text-[#5B2A86]">{submittedCase.caseNumber}</span>
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="rounded-xl bg-[#F3EEF9] p-3">
-              <div className="text-[#6B6475]">Dispute Type</div>
-              <div className="font-bold text-[#1E1A24] mt-0.5">{submittedCase.disputeType}</div>
+
+        {submittedCase ? (
+          <section className="rounded-2xl bg-white border border-[#2E7D4F]/40 p-6 space-y-4 shadow-xs">
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#2E7D4F]">
+              <CheckCircle2 className="w-4 h-4" />
+              Report Received &amp; Tracked
             </div>
-            <div className="rounded-xl bg-[#F3EEF9] p-3">
-              <div className="text-[#6B6475]">Routed Authority</div>
-              <div className="font-bold text-[#5B2A86] mt-0.5">{submittedCase.councilLevel}</div>
-            </div>
-            <div className="rounded-xl bg-[#F3EEF9] p-3">
-              <div className="text-[#6B6475]">Location</div>
-              <div className="font-bold text-[#1E1A24] mt-0.5">{submittedCase.place}</div>
-            </div>
-          </div>
-          <p className="text-sm text-[#4A4453]">
-            Your complaint has been saved with reference{' '}
-            <strong>{submittedCase.caseNumber}</strong>.{' '}
-            {user
-              ? 'You can view and track it anytime inside My Dashboard.'
-              : 'Sign in or create an account now so this case stays linked to your personal dashboard.'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigate(user ? '/account/cases/' : '/account/signup/')}
-              className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
-            >
-              {user ? 'Open My Dashboard' : 'Create Account to Keep Tracking'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSubmittedCase(null);
-                setDescription('');
-                setConsent(false);
-              }}
-              className="rounded-full border border-[#E4D9F2] text-[#1E1A24] px-5 py-2.5 text-xs font-bold cursor-pointer"
-            >
-              Submit Another Report
-            </button>
-          </div>
-        </section>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Step 1: Location Picker */}
-          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B2A86]">
-                  Step 1 of 4
-                </span>
-                <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#5B2A86]" />
-                  Pin Where the Problem Happened
-                </h2>
+            <h2 className="font-display text-2xl font-bold text-[#1E1A24]">
+              Case Number: <span className="text-[#5B2A86]">{submittedCase.caseNumber}</span>
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-xl bg-[#F3EEF9] p-3">
+                <div className="text-[#6B6475]">Dispute Type</div>
+                <div className="font-bold text-[#1E1A24] mt-0.5">{submittedCase.disputeType}</div>
               </div>
+              <div className="rounded-xl bg-[#F3EEF9] p-3">
+                <div className="text-[#6B6475]">Routed Authority</div>
+                <div className="font-bold text-[#5B2A86] mt-0.5">{submittedCase.councilLevel}</div>
+              </div>
+              <div className="rounded-xl bg-[#F3EEF9] p-3">
+                <div className="text-[#6B6475]">Location</div>
+                <div className="font-bold text-[#1E1A24] mt-0.5">{submittedCase.place}</div>
+              </div>
+            </div>
+            <p className="text-sm text-[#4A4453]">
+              Your complaint has been saved with reference{' '}
+              <strong>{submittedCase.caseNumber}</strong>.{' '}
+              {user
+                ? 'You can view and track it anytime inside My Dashboard.'
+                : 'Sign in or create an account now so this case stays linked to your personal dashboard.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={handleLocateMe}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EEF9] border border-[#E4D9F2] text-[#5B2A86] px-3.5 py-1.5 text-xs font-bold cursor-pointer"
+                onClick={() => onNavigate(user ? '/account/cases/' : '/account/signup/')}
+                className="rounded-xl bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
               >
-                <Navigation className="w-3.5 h-3.5" />
-                Use My GPS Location
+                {user ? 'Open My Dashboard' : 'Create Account to Keep Tracking'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmittedCase(null);
+                  setDescription('');
+                  setConsent(false);
+                }}
+                className="rounded-xl border border-[#E4D9F2] text-[#1E1A24] px-5 py-2.5 text-xs font-bold cursor-pointer"
+              >
+                Submit Another Report
               </button>
             </div>
-
-            <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[270px] bg-[#F3EEF9]">
-              {!useOsmFallback && MAPS_KEY ? (
-                <APIProvider apiKey={MAPS_KEY} libraries={['marker']} region="UG">
-                  <GoogleMap
-                    mapId="DEMO_MAP_ID"
-                    internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-                    center={coords}
-                    defaultZoom={13}
-                    gestureHandling="greedy"
-                    onClick={(ev) => {
-                      const ll = ev.detail.latLng;
-                      if (ll) {
-                        const lat = Number(ll.lat.toFixed(5));
-                        const lng = Number(ll.lng.toFixed(5));
-                        setCoords({ lat, lng });
-                        void reverseLookupPlace(lat, lng);
-                      }
-                    }}
-                    className="w-full h-full"
-                  >
-                    <AdvancedMarker position={coords} title="Selected incident location">
-                      <Pin background="#5B2A86" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
-                    </AdvancedMarker>
-                  </GoogleMap>
-                </APIProvider>
-              ) : (
-                <div ref={leafletDivRef} className="w-full h-full z-10" />
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                  Village / Parish / District Name
-                </label>
-                <input
-                  type="text"
-                  value={place}
-                  onChange={(e) => setPlace(e.target.value)}
-                  required
-                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                  Quick District Jump
-                </label>
-                <select
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value) setPlace(`${e.target.value}, Uganda`);
-                  }}
-                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                >
-                  <option value="">Choose Uganda district...</option>
-                  {UGANDA_DISTRICTS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
           </section>
-
-          {/* Step 2: Type of Dispute */}
-          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
-            <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B2A86]">
-                Step 2 of 4
-              </span>
-              <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
-                <FileWarning className="w-4 h-4 text-[#5B2A86]" />
-                Type of Dispute or Complaint
-              </h2>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {DISPUTE_TYPES.map((dt) => (
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Step 1: Interactive Location Picker */}
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold text-[#5B2A86]">Step 1 of 4</span>
+                  <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[#5B2A86]" />
+                    Pin Where the Problem Happened
+                  </h2>
+                </div>
                 <button
-                  key={dt.id}
                   type="button"
-                  onClick={() => setDisputeType(dt.id)}
-                  className={`text-left rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    disputeType === dt.id
-                      ? 'bg-[#5B2A86] text-white border-[#5B2A86]'
-                      : 'bg-[#FAF8FD] text-[#1E1A24] border-[#E4D9F2] hover:border-[#5B2A86]'
+                  onClick={handleLocateMe}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] border border-[#E4D9F2] text-[#5B2A86] px-3.5 py-2 text-xs font-bold cursor-pointer"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  Use My GPS Location
+                </button>
+              </div>
+
+              <p className="text-xs text-[#6B6475]">
+                Tap anywhere on the map or drag the purple pin to the exact village, road, or LC1 area.
+              </p>
+
+              <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[290px] bg-[#F3EEF9]">
+                {!useOsmFallback && MAPS_KEY ? (
+                  <APIProvider apiKey={MAPS_KEY} libraries={['marker']} region="UG">
+                    <GoogleMap
+                      mapId="DEMO_MAP_ID"
+                      internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+                      center={camera.center}
+                      zoom={camera.zoom}
+                      onCameraChanged={handleCameraChanged}
+                      gestureHandling="greedy"
+                      mapTypeControl={false}
+                      streetViewControl={false}
+                      onClick={(ev) => {
+                        const ll = ev.detail.latLng;
+                        if (ll) {
+                          const lat = Number(ll.lat.toFixed(5));
+                          const lng = Number(ll.lng.toFixed(5));
+                          setCoords({ lat, lng });
+                          void reverseLookupPlace(lat, lng);
+                        }
+                      }}
+                      className="w-full h-full"
+                    >
+                      <AdvancedMarker
+                        position={coords}
+                        draggable={true}
+                        onDragEnd={(ev) => {
+                          const ll = ev.latLng;
+                          if (ll) {
+                            const lat = Number(ll.lat().toFixed(5));
+                            const lng = Number(ll.lng().toFixed(5));
+                            setCoords({ lat, lng });
+                            void reverseLookupPlace(lat, lng);
+                          }
+                        }}
+                        title="Selected incident location"
+                      >
+                        <Pin background="#5B2A86" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+                      </AdvancedMarker>
+                    </GoogleMap>
+                  </APIProvider>
+                ) : (
+                  <div ref={leafletDivRef} className="w-full h-full z-10" />
+                )}
+              </div>
+
+              {geoNotice && (
+                <div className="text-xs font-medium text-[#5B2A86] bg-[#F3EEF9] px-3 py-2 rounded-xl">
+                  {geoNotice}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-[#1E1A24] mb-1">
+                    Village / Parish / District Name
+                  </label>
+                  <input
+                    type="text"
+                    value={place}
+                    onChange={(e) => setPlace(e.target.value)}
+                    required
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#1E1A24] mb-1">
+                    Quick District Jump
+                  </label>
+                  <select
+                    value=""
+                    onChange={(e) => handleDistrictJump(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
+                  >
+                    <option value="">Choose Uganda district...</option>
+                    {UGANDA_DISTRICTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            {/* Step 2: Type of Dispute */}
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
+              <div>
+                <span className="text-xs font-semibold text-[#5B2A86]">Step 2 of 4</span>
+                <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
+                  <FileWarning className="w-4 h-4 text-[#5B2A86]" />
+                  Type of Dispute or Complaint
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {DISPUTE_TYPES.map((dt) => (
+                  <button
+                    key={dt.id}
+                    type="button"
+                    onClick={() => setDisputeType(dt.id)}
+                    className={`text-left rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      disputeType === dt.id
+                        ? 'bg-[#5B2A86] text-white border-[#5B2A86]'
+                        : 'bg-[#FAF8FD] text-[#1E1A24] border-[#E4D9F2] hover:border-[#5B2A86]'
+                    }`}
+                  >
+                    {dt.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* Step 3 & 4: Details + Consent */}
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-semibold text-[#5B2A86]">Steps 3 &amp; 4</span>
+                  <h2 className="font-display font-bold text-base text-[#1E1A24]">
+                    Tell Us What Happened &amp; Contact Number
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleVoice}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                    recording
+                      ? 'bg-[#8A1F11] text-white'
+                      : 'bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2]'
                   }`}
                 >
-                  {dt.label}
+                  <Mic className="w-3.5 h-3.5" />
+                  {recording ? 'Listening...' : 'Speak instead of typing'}
                 </button>
-              ))}
-            </div>
-          </section>
+              </div>
 
-          {/* Step 3 & 4: Details + Consent */}
-          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+              <textarea
+                rows={4}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Briefly describe the people involved, dates, police station or LC1 village..."
+                className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-3 text-sm outline-none focus:border-[#5B2A86]"
+              />
+
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B2A86]">
-                  Steps 3 &amp; 4
+                <label className="block text-xs font-bold text-[#1E1A24] mb-1">
+                  Phone number for Local Council / Case follow-up
+                </label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+256 7XX XXX XXX"
+                  className="w-full sm:max-w-xs rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-[#4A4453] bg-[#F3EEF9] p-3 rounded-xl cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="mt-0.5 accent-[#5B2A86]"
+                />
+                <span>
+                  I confirm this report is truthful to the best of my knowledge and consent to
+                  HakiConnect storing it under the Data Protection &amp; Privacy Act (Cap. 97) to
+                  route it to the appropriate Local Council or support desk.
                 </span>
-                <h2 className="font-display font-bold text-base text-[#1E1A24]">
-                  Tell Us What Happened &amp; Contact Number
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={handleVoice}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                  recording
-                    ? 'bg-[#8A1F11] text-white'
-                    : 'bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2]'
-                }`}
-              >
-                <Mic className="w-3.5 h-3.5" />
-                {recording ? 'Listening...' : 'Speak instead of typing'}
-              </button>
-            </div>
-
-            <textarea
-              rows={4}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Briefly describe the people involved, dates, police station or LC1 village..."
-              className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-3 text-sm outline-none focus:border-[#5B2A86]"
-            />
-
-            <div>
-              <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                Phone number for Local Council / Case follow-up
               </label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+256 7XX XXX XXX"
-                className="w-full sm:max-w-xs rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-              />
-            </div>
 
-            <label className="flex items-start gap-2.5 text-xs text-[#4A4453] bg-[#F3EEF9] p-3 rounded-xl cursor-pointer">
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-                className="mt-0.5 accent-[#5B2A86]"
-              />
-              <span>
-                I confirm this report is truthful to the best of my knowledge and consent to
-                HakiConnect storing it under the Data Protection &amp; Privacy Act (Cap. 97) to route
-                it to the appropriate Local Council or support desk.
-              </span>
-            </label>
+              {errorMsg && (
+                <div className="text-xs font-semibold text-[#8A1F11] bg-[#FDF1EF] border border-[#8A1F11]/30 p-3 rounded-xl">
+                  {errorMsg}
+                </div>
+              )}
 
-            {errorMsg && (
-              <div className="text-xs font-semibold text-[#8A1F11] bg-[#FDF1EF] border border-[#8A1F11]/30 p-3 rounded-xl">
-                {errorMsg}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-6 py-3 text-sm font-bold shadow-sm cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-              {submitting ? 'Submitting Case...' : 'Submit Report to Local Council'}
-            </button>
-          </section>
-        </form>
-      )}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-6 py-3 text-sm font-bold shadow-sm cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                {submitting ? 'Submitting Case...' : 'Submit Report to Local Council'}
+              </button>
+            </section>
+          </form>
+        )}
       </div>
     </AppShell>
   );

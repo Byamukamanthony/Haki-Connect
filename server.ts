@@ -1819,23 +1819,36 @@ async function startServer() {
       return 2 * R * Math.asin(Math.sqrt(h));
     };
 
+    const qLower = queryText.toLowerCase();
     const verifiedMatches = db.institutions
       .filter((inst) => (category === 'all' ? true : inst.category === category))
-      .map((inst) => ({
-        id: inst.id,
-        name: inst.name,
-        type: inst.category.replace('_', ' '),
-        address: inst.address,
-        lat: inst.lat,
-        lng: inst.lng,
-        phone: inst.phone,
-        hours: inst.hours,
-        distanceKm: distKm(lat, lng, inst.lat, inst.lng),
-        source: 'Verified Public Institution' as const,
-        notes: inst.notes,
-      }))
-      .sort((a, b) => a.distanceKm - b.distanceKm)
-      .slice(0, 12);
+      .map((inst) => {
+        const textScore =
+          qLower &&
+          (inst.name.toLowerCase().includes(qLower) ||
+            inst.address.toLowerCase().includes(qLower) ||
+            inst.district.toLowerCase().includes(qLower) ||
+            inst.notes.toLowerCase().includes(qLower))
+            ? 0
+            : 1;
+        return {
+          id: inst.id,
+          name: inst.name,
+          type: inst.category.replace(/_/g, ' '),
+          address: inst.address,
+          lat: inst.lat,
+          lng: inst.lng,
+          phone: inst.phone,
+          hours: inst.hours,
+          distanceKm: distKm(lat, lng, inst.lat, inst.lng),
+          source: 'Verified Public Institution' as const,
+          notes: inst.notes,
+          _textScore: textScore,
+        };
+      })
+      .sort((a, b) => a._textScore - b._textScore || a.distanceKm - b.distanceKm)
+      .slice(0, 12)
+      .map(({ _textScore: _omit, ...rest }) => rest);
 
     let googlePlaces: Array<{
       id: string;
@@ -1856,13 +1869,13 @@ async function startServer() {
         const textQuery =
           queryText ||
           (category === 'police_station'
-            ? 'police station'
+            ? 'police station Uganda'
             : category === 'court'
-              ? 'courthouse magistrate court'
+              ? 'magistrate court OR high court Uganda'
               : category === 'legal_aid'
-                ? 'legal aid lawyer law firm'
-                : category === 'lc_office'
-                  ? 'local council sub county office'
+                ? 'legal aid clinic OR advocate law firm Uganda'
+                : category === 'community_office' || category === 'lc_office'
+                  ? 'local council office OR probation social welfare office OR sub county headquarters'
                   : 'police station OR courthouse OR local government office');
 
         const gmpRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
@@ -1924,6 +1937,55 @@ async function startServer() {
     }
 
     res.json({ verifiedMatches, googlePlaces, quotaExceeded });
+  });
+
+  app.get('/api/geocode/reverse', rateLimit('places', 45, 60000), async (req, res) => {
+    const lat = Number(req.query?.lat);
+    const lng = Number(req.query?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      res.status(400).json({ error: 'Valid coordinates required.' });
+      return;
+    }
+
+    const apiKey = process.env.VITE_GOOGLE_MAPS_API_KEY;
+    if (apiKey) {
+      try {
+        const gRes = await fetch(
+          `https://maps.googleapis.com/maps/api/geocode/json?latlng=${encodeURIComponent(`${lat},${lng}`)}&region=ug&language=en&key=${encodeURIComponent(apiKey)}`
+        );
+        if (gRes.ok) {
+          const gData = (await gRes.json()) as {
+            status?: string;
+            results?: Array<{ formatted_address?: string }>;
+          };
+          const addr = gData.results?.[0]?.formatted_address;
+          if (addr) {
+            res.json({ address: addr });
+            return;
+          }
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
+    try {
+      const nomRes = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14&accept-language=en`,
+        { headers: { 'User-Agent': 'HakiConnect/1.0 (Ugandan Legal Aid Platform)' } }
+      );
+      if (nomRes.ok) {
+        const nomData = (await nomRes.json()) as { display_name?: string };
+        if (nomData.display_name) {
+          res.json({ address: nomData.display_name.split(',').slice(0, 3).join(', ') });
+          return;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    res.json({ address: `Uganda (${lat.toFixed(4)}, ${lng.toFixed(4)})` });
   });
 
   // ==================== ERROR REPORTS ====================

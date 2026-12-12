@@ -42,6 +42,7 @@ export default function AppShell({
     useApp();
   const [showNotifs, setShowNotifs] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errTarget, setErrTarget] = useState('Legal Information');
   const [errDesc, setErrDesc] = useState('');
@@ -94,9 +95,9 @@ export default function AppShell({
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F4FC] text-[#1E1A24] flex flex-col pb-20 md:pb-6">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#F7F4FC] text-[#1E1A24] flex flex-col pb-24 md:pb-6">
       {/* Clean Minimal Single-Row Top Bar (No pill clutter, generous whitespace) */}
-      <header className="sticky top-0 z-30 bg-[#F7F4FC]/90 backdrop-blur-md border-b border-[#E4D9F2]/60">
+      <header className="sticky top-0 z-30 bg-[#F7F4FC]/95 backdrop-blur-md border-b border-[#E4D9F2]/60 shrink-0">
         <div className="mx-auto max-w-[1160px] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           {/* Brand */}
           <button
@@ -322,9 +323,84 @@ export default function AppShell({
         </div>
       </footer>
 
-      {/* Mobile Floating Circular Bottom Bar (Inspired Directly by Reference App Dock) */}
+      {/* Mobile Hamburger Slide-Up Menu Drawer (Rendered outside hidden desktop nav) */}
+      {showMobileMenu && (
+        <div className="md:hidden fixed inset-0 z-40">
+          <div
+            className="fixed inset-0 bg-[#1E1A24]/35 backdrop-blur-[2px]"
+            onClick={() => setShowMobileMenu(false)}
+          />
+          <div
+            role="dialog"
+            aria-label="All HakiConnect services"
+            className="fixed inset-x-3 bottom-20 z-50 rounded-3xl bg-white border border-[#E4D9F2] shadow-2xl p-4 space-y-2 max-h-[70dvh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-[#F3EEF9]">
+              <span className="font-display font-bold text-sm text-[#1E1A24]">
+                More Services
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowMobileMenu(false)}
+                aria-label="Close menu"
+                className="w-8 h-8 rounded-full bg-[#FAF8FD] text-[#6B6475] hover:text-[#1E1A24] flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1">
+              {[...primaryNav, ...secondaryNav].map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.path);
+                return (
+                  <button
+                    key={`mob-${item.path}`}
+                    type="button"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      onNavigate(item.path);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#5B2A86] text-white'
+                        : 'text-[#1E1A24] hover:bg-[#FAF8FD]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-[#5B2A86]'}`} />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-[#F3EEF9] flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  setShowErrorModal(true);
+                }}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#6B6475] hover:text-[#5B2A86] cursor-pointer"
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+                Report an inaccuracy
+              </button>
+              <a
+                href="tel:999"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FDF1EF] text-[#8A1F11] text-xs font-bold"
+              >
+                <PhoneCall className="w-3.5 h-3.5" />
+                Call 999
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Floating Circular Bottom Bar */}
       <nav
-        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 bg-white/95 backdrop-blur-md border border-[#E4D9F2] shadow-lg rounded-full px-3 py-2 flex items-center gap-2"
+        className="md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-white/95 backdrop-blur-md border border-[#E4D9F2] shadow-lg rounded-full px-3 py-2 flex items-center gap-2"
         aria-label="Mobile dock"
       >
         {[
@@ -339,8 +415,12 @@ export default function AppShell({
             <button
               key={item.path}
               type="button"
-              onClick={() => onNavigate(item.path)}
+              onClick={() => {
+                setShowMobileMenu(false);
+                onNavigate(item.path);
+              }}
               title={item.label}
+              aria-label={item.label}
               className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#5B2A86] text-white shadow-xs'
@@ -353,11 +433,17 @@ export default function AppShell({
         })}
         <button
           type="button"
-          onClick={() => setShowMoreMenu((v) => !v)}
-          title="More services"
-          className="w-11 h-11 rounded-full bg-[#1E1A24] text-white flex items-center justify-center cursor-pointer"
+          onClick={() => setShowMobileMenu((v) => !v)}
+          title={showMobileMenu ? 'Close menu' : 'Open menu'}
+          aria-label={showMobileMenu ? 'Close menu' : 'Open menu'}
+          aria-expanded={showMobileMenu}
+          className={`w-11 h-11 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+            showMobileMenu
+              ? 'bg-[#5B2A86] text-white'
+              : 'bg-[#1E1A24] text-white'
+          }`}
         >
-          <Menu className="w-5 h-5" />
+          {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </nav>
 

@@ -15,16 +15,45 @@
   --haki-white: #FFFFFF;
 }
 
+html {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior: none;
+  touch-action: pan-x pan-y;
   color: var(--haki-ink);
   background: var(--haki-lilac);
   font-family: 'Plus Jakarta Sans', 'Jakarta Pro Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 h1, h2, h3, .font-display {
   font-family: 'Plus Jakarta Sans', 'Jakarta Pro Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+}
+
+@media (max-width: 639px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
 
 /* Custom subtle scrollbars */
