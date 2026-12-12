@@ -755,7 +755,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                       key={s.id}
                       type="button"
                       onClick={() => void sendPrompt(s.label, null)}
-                      className="text-left rounded-xl bg-[#FAFAF9] hover:bg-[#F4F1F6] border border-[#ECEAE6] px-3.5 py-3 transition-colors cursor-pointer"
+                      className="text-left rounded-xl bg-[#F7F2FA] hover:bg-[#EFE5F5] border border-[#E5D8ED] px-3.5 py-3 transition-colors cursor-pointer"
                     >
                       <div className="text-[11px] font-medium text-[#6B6475]">{s.category}</div>
                       <div className="text-xs sm:text-sm font-semibold text-[#1E1A24] mt-0.5">
@@ -811,7 +811,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                   </div>
                 </div>
               ) : (
-                <div key={msg.id} className="rounded-2xl bg-[#FAF8FD] border border-[#E4D9F2]/60 p-5 sm:p-6 space-y-4">
+                <div key={msg.id} className="rounded-2xl bg-[#F6F0FA] border border-[#E2D4EB] p-5 sm:p-6 space-y-4">
                   {msg.crisisAlert && (
                     <div className="rounded-xl bg-[#FDF1EF] px-3.5 py-2.5 text-xs font-bold text-[#8A1F11]">
                       Urgent Help: Police 999 / 112 · Sauti 116 · LASPNET 0800 100 155
@@ -988,7 +988,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
               </div>
             )}
 
-            <div className="flex items-center gap-2 bg-[#FAFAF9] border border-[#E8E7E3] rounded-2xl p-1.5 focus-within:border-[#5B2A86] transition-colors">
+            <div className="flex items-center gap-2 bg-[#F7F2FA] border border-[#E5D8ED] rounded-2xl p-1.5 focus-within:border-[#5B2A86] transition-colors">
               <label
                 htmlFor="askDocUpload"
                 title="Attach PDF or image"
