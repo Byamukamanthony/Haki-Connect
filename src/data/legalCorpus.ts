@@ -116,7 +116,7 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
     lastVerified: '2026-04-01',
     amendmentStatus: 'In force; incorporates Constitutional (Amendment) Acts 2005 & 2018',
     pdfPath: '/assets/aistudio/1995-constitution_fddc492a.pdf',
-    officialUrl: 'https://ulii.org/akn/ug/act/statute/1995/constitution/eng@2018-01-05',
+    officialUrl: 'https://ulii.org/en/akn/ug/act/statute/1995/constitution/eng@2023-12-31',
     summary:
       'Supreme law of Uganda establishing fundamental personal liberty rights upon arrest, the 48-hour court production rule, access to family and lawyers, mandatory bail deadlines, fair trial guarantees, children rights, and land tenure.',
     keyProvisions: [
@@ -185,9 +185,9 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
     lastVerified: '2026-04-01',
     amendmentStatus: 'In force (commenced 2022)',
     pdfPath: '/assets/aistudio/BAIL_GUIDELINES_74970380.pdf',
-    officialUrl: 'https://ulii.org/akn/ug/judgment/ugsc/2022/1/eng@2022-07-15',
+    officialUrl: 'https://www.judiciary.go.ug/files/downloads/Constitution%20%28Bail%20Guidelines%20for%20Courts%20of%20Judicature%29%20%28Practice%29%20Directions%2C%202022.pdf',
     summary:
-      'Binding Judiciary guidelines standardizing bail applications across Magistrates Courts and the High Court, surety requirements, mandatory bail, juvenile release, and 30-day cash bail refunds.',
+      'Judiciary practice directions governing bail applications, mandatory bail, sureties, children’s bail, bail funds, and the refund process.',
     keyProvisions: [
       {
         section: 'Paragraphs 5–8 — Core Bail Principles & Factors',
@@ -216,8 +216,8 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
       },
       {
         section: 'Paragraph 26 — 30-Day Bail Cash Refund',
-        plainEnglish: 'When a case ends or bail is cancelled, cash bail must be refunded to the depositor’s bank account or mobile money within 30 days.',
-        detail: 'Always retain the official Judiciary General Receipt (GR) for every cash bail deposit.',
+        plainEnglish: 'After the case is disposed of, the court must submit the bail-refund requisition within 30 days after receiving the claimant’s application; actual payment follows the required checks.',
+        detail: 'Paragraph 26(7) requires the court to send the refund requisition to the Secretary to the Judiciary as soon as possible and no later than 30 days after receiving the claimant’s application. Payment is processed after verification; the Directions do not promise that the money itself will reach the claimant within 30 days. Retain the official Government General Receipt and the original bail bond form.',
       },
     ],
     practicalNextSteps: [
@@ -256,7 +256,7 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
       },
       {
         section: 'Section 5 — Local Council (LC) Court Duty Within 48 Hours',
-        plainEnglish: 'LC1/LC2 courts must hear domestic violence complaints within 48 hours and must refer repeat or child-involved cases to Police and the Probation & Social Welfare Officer.',
+        plainEnglish: 'A local council court must treat domestic violence cases as urgent and hear a complaint within 48 hours; specified repeat-risk cases must be referred to the police and magistrates court.',
         detail: 'LC courts may issue cautions, community service, compensation, or referral; they cannot force mediation in severe/repeat violence or where a child is abused.',
       },
       {
@@ -385,7 +385,7 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
     lastVerified: '2026-04-01',
     amendmentStatus: 'Includes Employment (Amendment) Act 10 of 2026',
     pdfPath: '/assets/aistudio/THE_EMPLOYMENT_ACT_d1cc6c37.pdf',
-    officialUrl: 'https://ulii.org/akn/ug/act/2006/6/eng@2023-12-31',
+    officialUrl: 'https://ulii.org/en/akn/ug/act/2006/6/eng@2026-06-05',
     summary:
       'Establishes workplace rights across Uganda: fair disciplinary hearings before dismissal, protection against sexual harassment & intimidation, overtime pay, casual worker conversion, and paid maternity/paternity leave.',
     keyProvisions: [
