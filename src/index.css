@@ -93,3 +93,6 @@ main article, main section > .rounded-2xl, main section > .rounded-3xl {
 /* Purple identity restored: richer accents on a calm neutral foundation. */
 :root { --haki-purple:#5B2A86; --haki-purple-dark:#451E68; --haki-lilac:#F2ECF7; --haki-purple-soft:#E9DDF2; }
 body { background:#F8F6FA; }
+
+/* Brand purple sampled from the HakiConnect identity; use consistently across the interface. */
+:root { --haki-purple:#5B2A86; --haki-purple-dark:#451E68; --haki-purple-soft:#E9DDF2; }
