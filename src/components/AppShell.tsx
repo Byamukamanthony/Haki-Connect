@@ -498,10 +498,10 @@ export default function AppShell({
                   onChange={(e) => setErrTarget(e.target.value)}
                   className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm bg-white"
                 >
-                  <option value="Legal Information">Legal Information / Statute Citation</option>
-                  <option value="Provider Directory">Lawyer / Legal Aid Contact Details</option>
-                  <option value="Police / LC Map">Police Station / LC Office Location</option>
-                  <option value="Translation">Luganda / Kiswahili Translation</option>
+                  <option value="Legal Information">Law / statute</option>
+                  <option value="Provider Directory">Lawyer / legal aid</option>
+                  <option value="Police / LC Map">Police / LC location</option>
+                  <option value="Translation">Translation</option>
                   <option value="Technical Bug">Technical Issue</option>
                 </select>
               </div>
