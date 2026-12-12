@@ -77,7 +77,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search sections, bail, land, succession..."
+              placeholder="Search laws and topics..."
               className="w-full bg-transparent outline-none text-sm"
             />
           </div>}
@@ -88,13 +88,13 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
             <div className="rounded-2xl border border-[#E4D9F2] bg-white p-4 space-y-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-[#1E1A24]">Ugandan Case Law Library</h3>
-                <p className="text-xs text-[#6B6475] mt-1">Curated judgments linked to common legal questions. Supreme Court and Constitutional Court decisions are marked as binding. High Court authority may bind subordinate courts while carrying persuasive weight between courts of equal status; always check the applicable court hierarchy.</p>
+                <p className="text-xs text-[#6B6475] mt-1">Cases are grouped by legal issue. Check court hierarchy and later decisions before relying on a case.</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <input
                   value={caseQuery}
                   onChange={(e) => setCaseQuery(e.target.value)}
-                  placeholder="Search case, principle, citation or issue..."
+                  placeholder="Search cases or citations..."
                   className="flex-1 min-w-[220px] rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
                 />
                 <select
