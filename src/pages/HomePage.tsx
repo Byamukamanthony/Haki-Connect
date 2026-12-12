@@ -231,7 +231,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                     <div className="font-display text-2xl sm:text-4xl font-extrabold text-[#C9B6E4]">
                       999
                     </div>
-                    <div className="text-xs font-semibold text-white">Nearby Map →</div>
+                    <div className="text-xs font-semibold text-[#68458A]">Nearby Map →</div>
                   </div>
                 </button>
               </div>
@@ -277,8 +277,6 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               ))}
             </div>
           </section>
-
-</section>
         </div>
       </AppShell>
     </>
