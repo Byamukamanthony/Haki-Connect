@@ -880,7 +880,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           >
             <form
               onSubmit={handlePasswordReset}
-              className="bg-white rounded-2xl border border-[#E4D9F2] p-4 max-w-md w-full space-y-3 shadow-xl"
+              className="bg-white rounded-2xl border border-[#E4D9F2] p-4 max-w-md w-full space-y-3 shadow-md"
             >
               <div className="flex items-center gap-2 font-display font-bold text-base text-[#1E1A24]">
                 <KeyRound className="w-4 h-4 text-[#5B2A86]" />
