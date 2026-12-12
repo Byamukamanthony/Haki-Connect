@@ -185,7 +185,7 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
     lastVerified: '2026-04-01',
     amendmentStatus: 'In force (commenced 2022)',
     pdfPath: '/assets/aistudio/BAIL_GUIDELINES_74970380.pdf',
-    officialUrl: 'https://www.judiciary.go.ug/files/downloads/Constitution%20%28Bail%20Guidelines%20for%20Courts%20of%20Judicature%29%20%28Practice%29%20Directions%2C%202022.pdf',
+    officialUrl: 'https://ulii.org/akn/ug/act/ln/2022/8/eng@2022-06-28',
     summary:
       'Judiciary practice directions governing bail applications, mandatory bail, sureties, children’s bail, bail funds, and the refund process.',
     keyProvisions: [
@@ -382,9 +382,9 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
     title: 'Employment Act (Cap. 226) — Including 2026 Amendments',
     shortTitle: 'Employment Act (Cap. 226)',
     actCitation: 'Employment Act, Cap. 226 (as amended by Act 10 of 2026)',
-    lastVerified: '2026-12-12',
-    amendmentStatus: 'Includes Employment (Amendment) Act 10 of 2026, commenced 5 June 2026',
-    officialUrl: 'https://ulii.org/en/akn/ug/act/2006/6/eng@2026-06-05',
+    lastVerified: '2026-04-01',
+    amendmentStatus: 'Includes Employment (Amendment) Act 10 of 2026, commenced 5 June 2026; amendment source checked 12 December 2026',
+    officialUrl: 'https://ulii.org/en/akn/ug/act/2026/10/eng@2026-06-05',
     summary:
       'Establishes workplace rights across Uganda: fair disciplinary hearings before dismissal, protection against sexual harassment & intimidation, overtime pay, casual worker conversion, and paid maternity/paternity leave.',
     keyProvisions: [
