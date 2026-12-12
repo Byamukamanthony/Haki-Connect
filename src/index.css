@@ -99,3 +99,10 @@ body { background:#F8F6FA; }
 
 /* Keep required map-provider credit legible but visually unobtrusive. */
 .leaflet-control-attribution { font-size: 9px !important; opacity: .78; }
+
+
+/* HakiConnect legal map pins: clean circular markers like familiar map apps. */
+.haki-law-map-marker {
+  background: transparent !important;
+  border: 0 !important;
+}
