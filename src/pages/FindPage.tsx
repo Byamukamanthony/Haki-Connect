@@ -343,10 +343,11 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         const L = window.L;
         if (!L) return;
 
-        mapInstance = L.map(leafletContainerRef.current).setView(
+        mapInstance = L.map(leafletContainerRef.current, { attributionControl: false }).setView(
           [camera.center.lat, camera.center.lng],
           camera.zoom || 12
         );
+        L.control.attribution({ prefix: false }).addTo(mapInstance);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '&copy; OpenStreetMap contributors',
           maxZoom: 19,
@@ -567,6 +568,21 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
       .map((item, idx) => ({ item, baseZ: idx + 10 }));
   }, [verifiedMatches, googlePlaces]);
 
+  const routeOrigin = userLocation || camera.center;
+  const nearestPlace = useMemo(() => {
+    const places = [...verifiedMatches, ...googlePlaces];
+    if (!places.length) return null;
+    return places.map((place) => ({
+      ...place,
+      routeDistance: distanceKmBetween(routeOrigin, place),
+    })).sort((a, b) => a.routeDistance - b.routeDistance)[0];
+  }, [verifiedMatches, googlePlaces, routeOrigin.lat, routeOrigin.lng]);
+
+  const directionsUrl = (place: PlaceSearchResult) => {
+    const origin = userLocation ? `&origin=${userLocation.lat},${userLocation.lng}` : '';
+    return `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}${origin}&travelmode=driving`;
+  };
+
   const pannedFarFromSearch = distanceKmBetween(camera.center, searchedCenter) > 1.8;
 
   return (
@@ -588,15 +604,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                 <Navigation className="w-3.5 h-3.5" />
                 {t.useMyLocation}
               </button>
-              {MAPS_KEY && !quotaExceeded && !serverQuotaExceeded && (
-                <button
-                  type="button"
-                  onClick={() => setUseOsmFallback((v) => !v)}
-                  className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] hover:bg-[#F3EEF9] text-[#5B2A86] px-3.5 py-2.5 text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors"
-                >
-                  {useOsmFallback ? 'Use Google Maps' : 'Use OpenStreetMap'}
-                </button>
-              )}
+
             </div>
           </div>
 
@@ -608,7 +616,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                 type="text"
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
-                placeholder="Search police station, LC1 office, magistrate court, PSWO..."
+                placeholder="Search police, court, LC or legal aid..."
                 className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] pl-10 pr-3 py-2.5 text-sm outline-none focus:border-[#5B2A86]"
               />
             </div>
@@ -665,33 +673,38 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             </div>
           )}
 
+          {nearestPlace && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E4D9F2] bg-[#F3EEF9] px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-[#5B2A86]">Nearest match · {nearestPlace.routeDistance.toFixed(1)} km</div>
+                <div className="truncate text-sm font-bold text-[#1E1A24]">{nearestPlace.name}</div>
+                <div className="truncate text-xs text-[#6B6475]">{nearestPlace.address}</div>
+              </div>
+              <a href={directionsUrl(nearestPlace)} target="_blank" rel="noopener noreferrer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#5B2A86] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#451E68]">
+                <Navigation className="h-3.5 w-3.5" /> Navigate
+              </a>
+            </div>
+          )}
+
           {/* Interactive Map Viewport */}
           <div
             ref={mapBoxRef}
             className="rounded-3xl overflow-hidden border border-[#E4D9F2] h-[410px] sm:h-[490px] relative bg-[#EAE3F4] shadow-[0_6px_24px_rgba(30,26,36,0.07)]"
           >
             {/* Floating Map Layer & GPS Quick Controls (Top-Right) */}
-            {!useOsmFallback && MAPS_KEY && (
-              <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMapTypeId((m) => (m === 'roadmap' ? 'hybrid' : 'roadmap'))}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 backdrop-blur-md hover:bg-white text-[#1E1A24] border border-[#E4D9F2] shadow-md px-3 py-2 text-xs font-bold cursor-pointer transition-colors"
-                >
-                  <Layers className="w-3.5 h-3.5 text-[#5B2A86]" />
-                  {mapTypeId === 'roadmap' ? 'Satellite' : 'Map'}
+            <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
+              {!useOsmFallback && MAPS_KEY && (
+                <button type="button" onClick={() => setMapTypeId((m) => (m === 'roadmap' ? 'hybrid' : 'roadmap'))}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 text-[#1E1A24] border border-[#E4D9F2] shadow-md px-3 py-2 text-xs font-bold">
+                  <Layers className="h-3.5 w-3.5 text-[#5B2A86]" />{mapTypeId === 'roadmap' ? 'Satellite' : 'Map'}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleUseMyLocation}
-                  title="Center on my GPS location"
-                  aria-label="Center on my GPS location"
-                  className="w-9 h-9 rounded-xl bg-white/95 backdrop-blur-md hover:bg-white text-[#5B2A86] border border-[#E4D9F2] shadow-md flex items-center justify-center cursor-pointer transition-colors"
-                >
-                  <Compass className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+              )}
+              <button type="button" onClick={handleUseMyLocation} title="My location" aria-label="My location"
+                className="h-9 w-9 rounded-xl bg-white/95 text-[#5B2A86] border border-[#E4D9F2] shadow-md flex items-center justify-center">
+                <Compass className="h-4 w-4" />
+              </button>
+            </div>
 
             {/* Floating "Search this area" button */}
             {pannedFarFromSearch && (
@@ -867,7 +880,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               type="text"
               value={aiGuideQuery}
               onChange={(e) => setAiGuideQuery(e.target.value)}
-              placeholder="e.g. Where can I get free legal aid or report domestic violence near here?"
+              placeholder="Ask about legal aid, police bond or courts nearby..."
               className="flex-1 rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3.5 py-2.5 text-sm outline-none focus:border-[#5B2A86]"
             />
             <button
@@ -989,13 +1002,12 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                       </a>
                     )}
                     {inst.hours && <span className="text-[#6B6475]">{inst.hours}</span>}
-                    <button
-                      type="button"
-                      onClick={() => focusPlaceOnMap(inst)}
-                      className="ml-auto text-xs font-bold text-[#5B2A86] hover:underline cursor-pointer"
-                    >
-                      Focus on map
-                    </button>
+                    <a href={directionsUrl(inst)} target="_blank" rel="noopener noreferrer"
+                      className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-[#5B2A86] hover:underline">
+                      <Navigation className="h-3 w-3" /> Directions
+                    </a>
+                    <button type="button" onClick={() => focusPlaceOnMap(inst)}
+                      className="text-xs font-bold text-[#5B2A86] hover:underline cursor-pointer">Show</button>
                   </div>
                 </div>
               ))}
@@ -1056,24 +1068,12 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                           {p.phone}
                         </a>
                       )}
-                      {p.googleMapsUri && (
-                        <a
-                          href={p.googleMapsUri}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#5B2A86] hover:underline"
-                        >
-                          Open in Google Maps
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => focusPlaceOnMap(p)}
-                        className="ml-auto text-xs font-bold text-[#1E1A24] hover:text-[#5B2A86] hover:underline cursor-pointer"
-                      >
-                        Focus pin
-                      </button>
+                      <a href={directionsUrl(p)} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-[#5B2A86] hover:underline">
+                        <Navigation className="w-3 h-3" /> Directions
+                      </a>
+                      <button type="button" onClick={() => focusPlaceOnMap(p)}
+                        className="ml-auto text-xs font-bold text-[#1E1A24] hover:text-[#5B2A86] hover:underline cursor-pointer">Show</button>
                     </div>
                   </div>
                 ))}
