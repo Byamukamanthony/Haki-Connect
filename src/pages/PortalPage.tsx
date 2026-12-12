@@ -1,14 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Briefcase,
+  ArrowUpRight,
+  BadgeCheck,
+  BriefcaseBusiness,
+  Building2,
+  CalendarClock,
   CheckCircle2,
-  Clock,
+  ChevronRight,
+  Clock3,
   FileCheck2,
-  Lock,
+  FileLock2,
+  Filter,
+  FolderKanban,
   Plus,
+  RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Upload,
+  Users,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
 import { useApp } from '../context/AppContext';
@@ -20,17 +30,28 @@ interface PortalPageProps {
   onNavigate: (path: string) => void;
 }
 
+type DashboardTab = 'overview' | 'team' | 'referrals' | 'verification' | 'register';
+
+const panel = 'rounded-2xl border border-[#E7E1EF] bg-white shadow-[0_2px_12px_rgba(36,20,56,0.035)]';
+const field = 'w-full rounded-xl border border-[#E2DCEB] bg-[#FCFBFE] px-3 py-2.5 text-sm text-[#211A2B] outline-none focus:border-[#68409A] focus:ring-2 focus:ring-[#68409A]/10';
+const primaryButton = 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#5B2A86] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#48206D] disabled:cursor-not-allowed disabled:opacity-50';
+const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2DCEB] bg-white px-3 py-2.5 text-xs font-semibold text-[#443A50] transition hover:border-[#B9A6CE] hover:bg-[#FAF8FD] disabled:opacity-50';
+
 export default function PortalPage({ onNavigate }: PortalPageProps) {
   const { user, refreshAuth, t } = useApp();
   const [providers, setProviders] = useState<LegalProvider[]>([]);
   const [referrals, setReferrals] = useState<ReferralRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
+  const [referralQuery, setReferralQuery] = useState('');
+  const [referralFilter, setReferralFilter] = useState('all');
 
-  // New provider registration form
   const [name, setName] = useState('');
   const [providerType, setProviderType] = useState<'lawyer' | 'law_firm' | 'legal_aid_org'>('lawyer');
+  const [parentProviderId, setParentProviderId] = useState('');
   const [district, setDistrict] = useState(user?.district || 'Kampala');
   const [town, setTown] = useState(user?.town || '');
   const [locationDetails, setLocationDetails] = useState('');
@@ -43,36 +64,37 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
   const [ulsRollNumber, setUlsRollNumber] = useState('');
   const [bio, setBio] = useState('');
 
-  // Certificate upload / download state per provider
   const [uploadFiles, setUploadFiles] = useState<Record<string, File | null>>({});
   const [expiryDates, setExpiryDates] = useState<Record<string, string>>({});
   const [downloadingCertId, setDownloadingCertId] = useState<string | null>(null);
+  const [uploadingCertId, setUploadingCertId] = useState<string | null>(null);
+  const [registering, setRegistering] = useState(false);
+  const [updatingReferralId, setUpdatingReferralId] = useState<string | null>(null);
 
-  const loadPortalData = async () => {
-    setLoading(true);
+  const loadPortalData = async (quiet = false) => {
+    if (quiet) setRefreshing(true);
+    else setLoading(true);
+    setErrorMsg('');
     try {
       const [pRes, rRes] = await Promise.all([
         fetch('/api/providers'),
         user ? fetch('/api/referrals') : Promise.resolve(null),
       ]);
-      if (pRes.ok) {
-        const pData = (await pRes.json()) as { providers: LegalProvider[] };
-        setProviders(pData.providers || []);
-      } else {
-        setErrorMsg('Could not load provider profiles.');
-      }
+      if (!pRes.ok) throw new Error('Could not load provider profiles.');
+      const pData = (await pRes.json()) as { providers?: LegalProvider[] };
+      setProviders(pData.providers || []);
       if (rRes) {
-        if (rRes.ok) {
-          const rData = (await rRes.json()) as { referrals: ReferralRequest[] };
-          setReferrals(rData.referrals || []);
-        } else {
-          setErrorMsg('Could not load incoming referrals.');
-        }
+        if (!rRes.ok) throw new Error('Could not load referrals for this account.');
+        const rData = (await rRes.json()) as { referrals?: ReferralRequest[] };
+        setReferrals(rData.referrals || []);
+      } else {
+        setReferrals([]);
       }
-    } catch {
-      setErrorMsg('Network error loading portal data.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Network error loading institutional workspace.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -87,9 +109,35 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
-  const myProfiles = user ? providers.filter((p) => p.ownerUserId === user.id) : [];
-  const myProfileIds = new Set(myProfiles.map((p) => p.id));
-  const incomingReferrals = referrals.filter((r) => myProfileIds.has(r.providerId));
+  const myProfiles = useMemo(
+    () => (user ? providers.filter((p) => p.ownerUserId === user.id) : []),
+    [providers, user]
+  );
+  const organisationProfiles = myProfiles.filter(
+    (p) => p.providerType === 'law_firm' || p.providerType === 'legal_aid_org'
+  );
+  const lawyerProfiles = myProfiles.filter((p) => p.providerType === 'lawyer');
+  const teamLawyers = lawyerProfiles.filter((p) => Boolean(p.parentProviderId));
+  const independentLawyers = lawyerProfiles.filter((p) => !p.parentProviderId);
+  const profileIds = new Set(myProfiles.map((p) => p.id));
+  const incomingReferrals = referrals.filter((r) => profileIds.has(r.providerId));
+  const pendingProfiles = myProfiles.filter(
+    (p) => p.verificationStatus === 'Pending verification' || p.verificationStatus === 'Under review'
+  );
+  const verifiedProfiles = myProfiles.filter((p) => p.verificationStatus === 'Verified');
+  const openReferrals = incomingReferrals.filter(
+    (r) => r.status !== 'Completed' && r.status !== 'Declined'
+  );
+  const scheduledReferrals = incomingReferrals.filter((r) => r.status === 'Consultation Scheduled');
+
+  const filteredReferrals = incomingReferrals.filter((r) => {
+    const matchesQuery = [r.id, r.providerName, r.specialty, r.district, r.summary]
+      .join(' ')
+      .toLowerCase()
+      .includes(referralQuery.toLowerCase());
+    const matchesStatus = referralFilter === 'all' || r.status === referralFilter;
+    return matchesQuery && matchesStatus;
+  });
 
   const toggleSpecialty = (spec: LegalSpecialty) => {
     setSpecialties((prev) =>
@@ -101,10 +149,15 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     e.preventDefault();
     setErrorMsg('');
     setStatusMsg('');
-    if (specialties.length === 0) {
+    if (!specialties.length) {
       setErrorMsg('Select at least one legal specialty.');
       return;
     }
+    if (providerType === 'lawyer' && parentProviderId && !organisationProfiles.some((p) => p.id === parentProviderId)) {
+      setErrorMsg('Choose an organisation profile that belongs to this account.');
+      return;
+    }
+    setRegistering(true);
     try {
       const res = await fetch('/api/providers/register', {
         method: 'POST',
@@ -112,6 +165,7 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
         body: JSON.stringify({
           name,
           providerType,
+          ...(providerType === 'lawyer' && parentProviderId ? { parentProviderId } : {}),
           district,
           town,
           locationDetails,
@@ -128,19 +182,25 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
       });
       const data = (await res.json()) as { provider?: LegalProvider; error?: string };
       if (!res.ok || !data.provider) {
-        setErrorMsg(data.error || 'Could not create legal profile.');
+        setErrorMsg(data.error || 'Could not create the profile.');
         return;
       }
       setStatusMsg(
-        `Profile "${data.provider.name}" created with status "Pending verification". Upload your Practising Certificate below for Administrator review.`
+        data.provider.parentProviderId
+          ? `Lawyer profile added to ${organisationProfiles.find((p) => p.id === data.provider?.parentProviderId)?.name || 'your organisation'} and submitted for verification.`
+          : `${data.provider.name} was submitted. Its status is Pending verification until reviewed by HakiConnect.`
       );
       setName('');
       setBio('');
       setUlsRollNumber('');
+      setParentProviderId('');
       await refreshAuth();
-      await loadPortalData();
+      await loadPortalData(true);
+      setActiveTab('team');
     } catch {
-      setErrorMsg('Network error submitting registration.');
+      setErrorMsg('Network error submitting the profile.');
+    } finally {
+      setRegistering(false);
     }
   };
 
@@ -152,11 +212,10 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     }
     setErrorMsg('');
     setStatusMsg('');
+    setUploadingCertId(providerId);
     const form = new FormData();
     form.append('certificate', file);
-    if (expiryDates[providerId]) {
-      form.append('expiryDate', expiryDates[providerId]);
-    }
+    if (expiryDates[providerId]) form.append('expiryDate', expiryDates[providerId]);
     try {
       const res = await fetch(`/api/providers/${encodeURIComponent(providerId)}/certificate`, {
         method: 'POST',
@@ -167,465 +226,324 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
         setErrorMsg(data.error || 'Certificate upload failed.');
         return;
       }
-      setStatusMsg(
-        `Private practising certificate uploaded for "${data.provider.name}". Status moved to "${data.provider.verificationStatus}".`
-      );
+      setStatusMsg(`Credential uploaded for ${data.provider.name}. Status: ${data.provider.verificationStatus}.`);
       setUploadFiles((prev) => ({ ...prev, [providerId]: null }));
-      await loadPortalData();
+      await loadPortalData(true);
     } catch {
-      setErrorMsg('Network error uploading certificate.');
+      setErrorMsg('Network error uploading the practising certificate.');
+    } finally {
+      setUploadingCertId(null);
     }
   };
 
   const handleReferralStatus = async (refId: string, status: ReferralRequest['status']) => {
     setErrorMsg('');
     setStatusMsg('');
+    setUpdatingReferralId(refId);
     try {
       const res = await fetch(`/api/referrals/${encodeURIComponent(refId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status }),
       });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
         setErrorMsg(data.error || 'Could not update referral status.');
         return;
       }
-      setStatusMsg(`Referral ${refId} marked as "${status}".`);
-      await loadPortalData();
+      setStatusMsg(`Referral ${refId} updated to ${status}.`);
+      await loadPortalData(true);
     } catch {
-      setErrorMsg('Network error updating referral status.');
+      setErrorMsg('Network error updating the referral.');
+    } finally {
+      setUpdatingReferralId(null);
     }
   };
 
-  const handleDownloadCert = async (prov: LegalProvider) => {
+  const handleDownloadCert = async (provider: LegalProvider) => {
     setErrorMsg('');
-    setDownloadingCertId(prov.id);
+    setDownloadingCertId(provider.id);
     try {
       await downloadProtectedFile(
-        `/api/providers/${encodeURIComponent(prov.id)}/certificate`,
-        prov.certificateOriginalName || 'practising-certificate.pdf'
+        `/api/providers/${encodeURIComponent(provider.id)}/certificate`,
+        provider.certificateOriginalName || 'practising-certificate.pdf'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not download certificate.');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not download the credential.');
     } finally {
       setDownloadingCertId(null);
     }
   };
 
   const badgeTone = (status: LegalProvider['verificationStatus']) => {
-    if (status === 'Verified') return 'bg-[#E8F5EE] text-[#2E7D4F] border-[#2E7D4F]/30';
-    if (status === 'Under review') return 'bg-[#F3EEF9] text-[#5B2A86] border-[#5B2A86]/30';
-    if (status === 'Rejected' || status === 'Expired or renewal required') {
-      return 'bg-[#FDF1EF] text-[#8A1F11] border-[#8A1F11]/30';
-    }
-    return 'bg-[#FFF6E6] text-[#8A5A00] border-[#8A5A00]/30';
+    if (status === 'Verified') return 'border-[#B8E1C9] bg-[#EFF9F2] text-[#246A42]';
+    if (status === 'Under review') return 'border-[#D6C7E8] bg-[#F5F0FA] text-[#5B2A86]';
+    if (status === 'Rejected' || status === 'Expired or renewal required') return 'border-[#F0C5C0] bg-[#FFF3F1] text-[#9B3024]';
+    return 'border-[#F1D9A8] bg-[#FFF9EC] text-[#8A5A00]';
   };
 
-  return (
-    <AppShell
-      currentPath="/portal/"
-      onNavigate={onNavigate}
-      titleTop="Lawyers, Law Firms"
-      titleBottom="& Legal Aid Portal"
-      primaryCtaLabel="Public Directory"
-      primaryCtaPath="/directory/"
-    >
-      {!user ? (
-        <section className="rounded-2xl bg-white border border-[#E4D9F2] p-6 max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#F3EEF9] text-[#5B2A86] px-3 py-1 text-xs font-bold">
-            <Briefcase className="w-4 h-4" />
-            Advocate &amp; Legal Aid Provider Portal
+  const referralTone = (status: ReferralRequest['status']) => {
+    if (status === 'Completed') return 'bg-[#EFF9F2] text-[#246A42]';
+    if (status === 'Declined') return 'bg-[#FFF3F1] text-[#9B3024]';
+    if (status === 'Consultation Scheduled') return 'bg-[#F1EDFA] text-[#5B2A86]';
+    if (status === 'Acknowledged') return 'bg-[#EEF5FF] text-[#315C91]';
+    return 'bg-[#FFF9EC] text-[#8A5A00]';
+  };
+
+  const tabs: Array<{ id: DashboardTab; label: string; icon: React.ElementType; count?: number }> = [
+    { id: 'overview', label: 'Overview', icon: FolderKanban },
+    { id: 'team', label: 'Lawyers & organisations', icon: Users, count: myProfiles.length },
+    { id: 'referrals', label: 'Referrals & appointments', icon: CalendarClock, count: incomingReferrals.length },
+    { id: 'verification', label: 'Credentials', icon: FileLock2, count: pendingProfiles.length },
+    { id: 'register', label: 'Add profile', icon: Plus },
+  ];
+
+  const renderProfileCard = (p: LegalProvider) => (
+    <article key={p.id} className="rounded-2xl border border-[#E8E2EF] bg-[#FDFBFF] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-bold text-sm text-[#211A2B]">{p.name}</h3>
+            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${badgeTone(p.verificationStatus)} border`}>
+              {p.verificationStatus}
+            </span>
           </div>
-          <h2 className="font-display text-xl font-bold text-[#1E1A24]">{t.portalTitle}</h2>
-          <p className="text-sm text-[#4A4453]">
-            Sign in with Google or Email to register as an Advocate, Law Firm, or Legal Aid
-            Organization in Uganda, upload your Practising Certificate securely, and receive verified
-            client referrals. New registrations always start at{' '}
-            <strong>Pending verification</strong> until reviewed by a HakiConnect Administrator.
+          <p className="mt-1 text-xs text-[#766D80]">
+            {p.providerType === 'lawyer' ? 'Advocate / Lawyer' : p.providerType === 'law_firm' ? 'Law firm / Chambers' : 'Legal-aid organisation'}
+            {p.parentProviderId ? ` · Member of ${organisationProfiles.find((org) => org.id === p.parentProviderId)?.name || 'institutional team'}` : ''}
           </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigate('/account/login/')}
-              className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
-            >
-              Sign In to Portal
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('/account/signup/')}
-              className="rounded-full border border-[#E4D9F2] text-[#1E1A24] px-5 py-2.5 text-xs font-bold cursor-pointer"
-            >
-              Create Provider Account
-            </button>
+          <p className="mt-2 text-xs text-[#51475D]">{p.district}{p.town ? ` · ${p.town}` : ''}{p.ulsRollNumber ? ` · ULS Roll: ${p.ulsRollNumber}` : ''}</p>
+        </div>
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5B2A86]">
+          {p.verificationStatus === 'Verified' ? <BadgeCheck className="h-4 w-4" /> : <Clock3 className="h-4 w-4" />}
+          {p.providerType === 'lawyer' && p.hasPrivateCertificate ? 'Credential uploaded' : p.providerType === 'lawyer' ? 'Credential required' : 'Institution review'}
+        </div>
+      </div>
+      {p.specialties?.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {p.specialties.slice(0, 5).map((specialty) => (
+            <span key={specialty} className="rounded-full bg-[#F2EDF8] px-2.5 py-1 text-[10px] font-semibold text-[#5B2A86]">{specialty}</span>
+          ))}
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE9F3] pt-3">
+        <span className="text-[11px] text-[#766D80]">{p.phone || p.email || 'No contact details added'}</span>
+        <button type="button" onClick={() => setActiveTab('verification')} className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5B2A86] hover:underline">
+          Review credentials <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </article>
+  );
+
+  const renderReferralCard = (r: ReferralRequest) => (
+    <article key={r.id} className="rounded-2xl border border-[#E8E2EF] bg-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-xs text-[#5B2A86]">{r.id}</span>
+            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${referralTone(r.status)}`}>{r.status}</span>
+          </div>
+          <h3 className="mt-2 text-sm font-bold text-[#211A2B]">{r.specialty} · {r.district}</h3>
+          <p className="mt-1 text-[11px] text-[#766D80]">Assigned profile: {r.providerName}</p>
+        </div>
+        <span className="text-[10px] text-[#766D80]">{new Date(r.createdAt).toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+      </div>
+      <p className="mt-3 whitespace-pre-wrap text-xs leading-5 text-[#51475D]">{r.summary}</p>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE9F3] pt-3">
+        <span className="text-[11px] text-[#766D80]">Client contact: {r.contactPhone || 'Not supplied'}</span>
+        <div className="flex flex-wrap gap-1.5">
+          {r.status === 'Submitted' && (
+            <button type="button" disabled={updatingReferralId === r.id} onClick={() => void handleReferralStatus(r.id, 'Acknowledged')} className={secondaryButton}>Acknowledge</button>
+          )}
+          {r.status !== 'Completed' && r.status !== 'Declined' && r.status !== 'Consultation Scheduled' && (
+            <button type="button" disabled={updatingReferralId === r.id} onClick={() => void handleReferralStatus(r.id, 'Consultation Scheduled')} className={secondaryButton}>Schedule</button>
+          )}
+          {r.status !== 'Completed' && r.status !== 'Declined' && (
+            <button type="button" disabled={updatingReferralId === r.id} onClick={() => void handleReferralStatus(r.id, 'Completed')} className={primaryButton}>Complete</button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+
+  return (
+    <AppShell currentPath="/portal/" onNavigate={onNavigate} titleTop="Institutional" titleBottom="Dashboard" primaryCtaLabel="Public Directory" primaryCtaPath="/directory/">
+      {!user ? (
+        <section className={`${panel} mx-auto max-w-3xl overflow-hidden`}>
+          <div className="bg-gradient-to-br from-[#29163C] via-[#45205F] to-[#69408E] p-7 text-white sm:p-9">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white/90">
+              <Building2 className="h-4 w-4" /> HakiConnect partner workspace
+            </div>
+            <h1 className="mt-5 max-w-xl font-display text-3xl font-bold tracking-tight sm:text-4xl">Legal services, coordinated in one place.</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">A shared workspace for individual advocates, law firms, legal-aid organisations and institutional legal teams. Manage profiles, professional verification and citizen referrals.</p>
+          </div>
+          <div className="grid gap-4 p-6 sm:grid-cols-2 sm:p-8">
+            <div>
+              <h2 className="font-display text-xl font-bold text-[#211A2B]">{t.portalTitle}</h2>
+              <p className="mt-2 text-sm leading-6 text-[#6F6679]">Sign in to register a legal practice, manage lawyer profiles under your organisation, upload practising certificates privately and respond to referrals. New profiles remain pending until HakiConnect completes its review.</p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                <button type="button" onClick={() => onNavigate('/account/login/')} className={primaryButton}>Sign in to workspace</button>
+                <button type="button" onClick={() => onNavigate('/account/signup/')} className={secondaryButton}>Create account</button>
+              </div>
+            </div>
+            <div className="rounded-2xl bg-[#F7F3FB] p-5">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#705B85]">Workspace capabilities</p>
+              <ul className="mt-3 space-y-3 text-xs leading-5 text-[#51475D]">
+                <li className="flex gap-2"><Users className="h-4 w-4 shrink-0 text-[#5B2A86]" /> Individual lawyer and organisation profiles</li>
+                <li className="flex gap-2"><FileCheck2 className="h-4 w-4 shrink-0 text-[#5B2A86]" /> Private practising-certificate handling</li>
+                <li className="flex gap-2"><CalendarClock className="h-4 w-4 shrink-0 text-[#5B2A86]" /> Citizen referral and appointment workflow</li>
+                <li className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-[#5B2A86]" /> Verification status and review trail</li>
+              </ul>
+            </div>
           </div>
         </section>
       ) : (
-        <div className="space-y-6">
-          {/* Status Notices */}
-          {statusMsg && (
-            <div className="rounded-2xl bg-[#E8F5EE] border border-[#2E7D4F]/30 text-[#2E7D4F] p-4 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{statusMsg}</span>
-            </div>
-          )}
-          {errorMsg && (
-            <div className="rounded-2xl bg-[#FDF1EF] border border-[#8A1F11]/30 text-[#8A1F11] p-4 text-xs font-semibold flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {/* My Registered Provider Profiles & Private Certificate Upload */}
-          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-5">
+          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#241333] via-[#45205F] to-[#67418C] p-5 text-white shadow-[0_12px_32px_rgba(48,24,70,0.13)] sm:p-7">
+            <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10" />
+            <div className="pointer-events-none absolute -right-2 -top-12 h-44 w-44 rounded-full border border-white/10" />
+            <div className="relative flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 className="font-display font-bold text-lg text-[#1E1A24]">
-                  My Legal Practice &amp; Verification Status
-                </h2>
-                <p className="text-xs text-[#6B6475]">
-                  Practising Certificates are stored in private server storage outside `/public` and
-                  only accessible to you and HakiConnect Administrators.
-                </p>
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-white/80">
+                  <Building2 className="h-3.5 w-3.5" /> Institutional workspace
+                </div>
+                <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">Good day, {user.fullName || user.username}</h1>
+                <p className="mt-1 max-w-xl text-xs leading-5 text-white/70">Coordinate legal services, manage advocates and keep citizen referrals moving.</p>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-bold text-[#5B2A86] bg-[#F3EEF9] px-3 py-1 rounded-full">
-                <Lock className="w-3.5 h-3.5" />
-                Confidential Credential Vault
-              </span>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void loadPortalData(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
+                </button>
+                <button type="button" onClick={() => setActiveTab('register')} className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2.5 text-xs font-bold text-[#4B236C] hover:bg-[#F5EFFA]">
+                  <Plus className="h-3.5 w-3.5" /> Add lawyer / organisation
+                </button>
+              </div>
             </div>
+            <div className="relative mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                { label: 'Managed profiles', value: myProfiles.length, icon: BriefcaseBusiness },
+                { label: 'Lawyers', value: lawyerProfiles.length, icon: Users },
+                { label: 'Awaiting verification', value: pendingProfiles.length, icon: Clock3 },
+                { label: 'Open referrals', value: openReferrals.length, icon: FolderKanban },
+              ].map((metric) => {
+                const Icon = metric.icon;
+                return <div key={metric.label} className="rounded-2xl border border-white/10 bg-white/[0.09] p-3.5 backdrop-blur-sm">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-white/65"><span>{metric.label}</span><Icon className="h-4 w-4 text-white/65" /></div>
+                  <div className="mt-2 font-display text-2xl font-bold tabular-nums">{loading ? '—' : metric.value}</div>
+                </div>;
+              })}
+            </div>
+          </section>
 
-            {loading ? (
-              <p className="text-xs text-[#6B6475]">Loading profiles...</p>
-            ) : myProfiles.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
-                You have not registered a lawyer, law firm, or legal aid profile yet. Use the form
-                below to submit your practice for verification.
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {myProfiles.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-4 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="font-display font-bold text-base text-[#1E1A24]">
-                          {p.name}
-                        </div>
-                        <div className="text-xs text-[#6B6475]">
-                          {p.district} &middot; {p.town} &middot;{' '}
-                          {p.ulsRollNumber ? `ULS Roll: ${p.ulsRollNumber}` : 'No ULS number entered'}
-                        </div>
-                      </div>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${badgeTone(
-                          p.verificationStatus
-                        )}`}
-                      >
-                        {p.verificationStatus === 'Verified' ? (
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                        ) : (
-                          <Clock className="w-3.5 h-3.5" />
-                        )}
-                        {p.verificationStatus}
-                      </span>
+          {statusMsg && <div className="flex items-start gap-2 rounded-2xl border border-[#B8E1C9] bg-[#EFF9F2] p-3.5 text-xs font-semibold text-[#246A42]"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />{statusMsg}</div>}
+          {errorMsg && <div className="flex items-start gap-2 rounded-2xl border border-[#F0C5C0] bg-[#FFF3F1] p-3.5 text-xs font-semibold text-[#9B3024]"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />{errorMsg}</div>}
+
+          <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-[#E7E1EF] bg-white p-1.5" aria-label="Institutional dashboard sections">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-[11px] font-bold transition ${active ? 'bg-[#5B2A86] text-white shadow-sm' : 'text-[#6F6679] hover:bg-[#F7F3FB] hover:text-[#352343]'}`}>
+                <Icon className="h-3.5 w-3.5" />{tab.label}{tab.count !== undefined && <span className={`rounded-full px-1.5 py-0.5 text-[9px] ${active ? 'bg-white/15 text-white' : 'bg-[#F0EBF5] text-[#665475]'}`}>{tab.count}</span>}
+              </button>;
+            })}
+          </nav>
+
+          {loading ? (
+            <div className={`${panel} p-8 text-center text-sm text-[#766D80]`}>Loading your institutional workspace…</div>
+          ) : (
+            <>
+              {activeTab === 'overview' && (
+                <div className="grid gap-4 xl:grid-cols-[1.35fr_0.85fr]">
+                  <section className={`${panel} p-5`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div><h2 className="font-display text-lg font-bold text-[#211A2B]">Workspace overview</h2><p className="mt-1 text-xs text-[#766D80]">Your institution's legal-service activity at a glance.</p></div>
+                      <button type="button" onClick={() => setActiveTab('team')} className="text-xs font-bold text-[#5B2A86] hover:underline">Manage profiles <ArrowUpRight className="inline h-3.5 w-3.5" /></button>
                     </div>
-
-                    <div className="text-xs text-[#4A4453] bg-white border border-[#E4D9F2] rounded-xl p-3">
-                      <strong>Verification Note:</strong> {p.verificationSourceNote}
+                    <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                      <div className="rounded-2xl bg-[#F7F3FB] p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-[#79668C]">Verified</p><p className="mt-1 font-display text-2xl font-bold text-[#3D2456]">{verifiedProfiles.length}</p><p className="mt-1 text-[10px] text-[#766D80]">Profiles approved</p></div>
+                      <div className="rounded-2xl bg-[#FFF9EC] p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-[#8A6B31]">Needs attention</p><p className="mt-1 font-display text-2xl font-bold text-[#79520B]">{pendingProfiles.length}</p><p className="mt-1 text-[10px] text-[#8A6B31]">Verification pending</p></div>
+                      <div className="rounded-2xl bg-[#F1F6FC] p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-[#557398]">Appointments</p><p className="mt-1 font-display text-2xl font-bold text-[#315C91]">{scheduledReferrals.length}</p><p className="mt-1 text-[10px] text-[#6D7E91]">Consultations scheduled</p></div>
                     </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-[1fr_160px_auto] gap-2 items-end pt-1">
-                      <div>
-                        <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                          Upload / Update Practising Certificate (PDF, JPG, PNG — Private)
-                        </label>
-                        <input
-                          type="file"
-                          accept=".pdf,.jpg,.jpeg,.png"
-                          onChange={(e) =>
-                            setUploadFiles((prev) => ({
-                              ...prev,
-                              [p.id]: e.target.files?.[0] || null,
-                            }))
-                          }
-                          className="w-full text-xs bg-white border border-[#E4D9F2] rounded-xl p-2"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                          Certificate Expiry Date
-                        </label>
-                        <input
-                          type="date"
-                          value={expiryDates[p.id] || p.certificateExpiryDate || ''}
-                          onChange={(e) =>
-                            setExpiryDates((prev) => ({ ...prev, [p.id]: e.target.value }))
-                          }
-                          className="w-full text-xs bg-white border border-[#E4D9F2] rounded-xl px-2.5 py-2"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleCertUpload(p.id)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2.5 text-xs font-bold cursor-pointer"
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        Upload Certificate
-                      </button>
+                    <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-bold text-[#211A2B]">Recent referrals</h3><button type="button" onClick={() => setActiveTab('referrals')} className="text-[11px] font-bold text-[#5B2A86] hover:underline">View all</button></div>
+                    {incomingReferrals.length ? <div className="mt-3 space-y-2">{incomingReferrals.slice(0, 4).map((r) => <button key={r.id} type="button" onClick={() => setActiveTab('referrals')} className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#EEE9F3] p-3 text-left transition hover:border-[#C9B7DC] hover:bg-[#FCFAFE]"><div className="min-w-0"><p className="truncate text-xs font-bold text-[#3B2B4B]">{r.specialty} · {r.district}</p><p className="mt-1 truncate text-[10px] text-[#81778B]">{r.id} · {r.providerName}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ${referralTone(r.status)}`}>{r.status}</span></button>)}</div> : <div className="mt-3 rounded-xl border border-dashed border-[#DED5E8] p-5 text-center text-xs text-[#81778B]">No citizen referrals have reached your profiles yet.</div>}
+                  </section>
+                  <section className={`${panel} p-5`}>
+                    <h2 className="font-display text-lg font-bold text-[#211A2B]">Action centre</h2>
+                    <p className="mt-1 text-xs text-[#766D80]">Keep your organisation ready to receive referrals.</p>
+                    <div className="mt-4 space-y-2">
+                      {[
+                        { title: 'Complete your organisation profile', body: organisationProfiles.length ? 'Organisation profile registered.' : 'Register a firm or legal-aid organisation.', done: organisationProfiles.length > 0, action: 'register' as DashboardTab },
+                        { title: 'Add advocates to your team', body: teamLawyers.length ? `${teamLawyers.length} lawyer profile(s) linked.` : 'Create lawyer profiles under your organisation.', done: teamLawyers.length > 0, action: 'register' as DashboardTab },
+                        { title: 'Complete professional verification', body: pendingProfiles.length ? `${pendingProfiles.length} profile(s) need review.` : 'No pending profiles in your workspace.', done: pendingProfiles.length === 0 && myProfiles.length > 0, action: 'verification' as DashboardTab },
+                        { title: 'Respond to citizen referrals', body: openReferrals.length ? `${openReferrals.length} referral(s) need follow-up.` : 'No open referrals at the moment.', done: openReferrals.length === 0, action: 'referrals' as DashboardTab },
+                      ].map((item) => <button key={item.title} type="button" onClick={() => setActiveTab(item.action)} className="flex w-full items-start gap-3 rounded-xl border border-[#EEE9F3] p-3 text-left hover:bg-[#FCFAFE]"><span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${item.done ? 'bg-[#E8F5EE] text-[#2E7D4F]' : 'bg-[#F4EEF9] text-[#5B2A86]'}`}>{item.done ? <CheckCircle2 className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}</span><span className="min-w-0"><span className="block text-xs font-bold text-[#3B2B4B]">{item.title}</span><span className="mt-1 block text-[10px] leading-4 text-[#81778B]">{item.body}</span></span></button>)}
                     </div>
+                    <div className="mt-4 rounded-xl bg-[#F7F3FB] p-3 text-[10px] leading-4 text-[#665475]"><ShieldCheck className="mb-1 h-4 w-4 text-[#5B2A86]" /> HakiConnect verification is separate from Uganda Law Society or court licensing. A profile marked verified here is not a substitute for checking a lawyer's current practising status with the relevant regulator.</div>
+                  </section>
+                </div>
+              )}
 
-                    {p.hasPrivateCertificate && (
-                      <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#2E7D4F]">
-                          <FileCheck2 className="w-3.5 h-3.5" />
-                          Stored securely: {p.certificateOriginalName}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={downloadingCertId === p.id}
-                          onClick={() => void handleDownloadCert(p)}
-                          className="text-[#5B2A86] font-bold underline cursor-pointer disabled:opacity-60"
-                        >
-                          {downloadingCertId === p.id
-                            ? 'Downloading...'
-                            : 'Download My Certificate'}
-                        </button>
-                      </div>
-                    )}
+              {activeTab === 'team' && (
+                <section className={`${panel} p-5`}>
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div><h2 className="font-display text-lg font-bold text-[#211A2B]">Lawyers & organisation profiles</h2><p className="mt-1 text-xs text-[#766D80]">Manage the profiles registered to this account. Lawyers can be linked to a law firm or legal-aid organisation.</p></div>
+                    <button type="button" onClick={() => setActiveTab('register')} className={primaryButton}><Plus className="h-3.5 w-3.5" /> Add profile</button>
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Incoming Referrals Queue */}
-          {myProfiles.length > 0 && (
-            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
-              <h2 className="font-display font-bold text-lg text-[#1E1A24]">
-                Incoming Citizen Referrals ({incomingReferrals.length})
-              </h2>
-              {incomingReferrals.length === 0 ? (
-                <p className="text-xs text-[#6B6475]">
-                  No referrals received for your practice yet.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {incomingReferrals.map((r) => (
-                    <div
-                      key={r.id}
-                      className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-[#5B2A86]">{r.id}</span>
-                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#E4D9F2]">
-                            {r.status}
-                          </span>
-                          <span className="text-xs text-[#6B6475]">{r.district}</span>
-                        </div>
-                        <div className="text-xs font-semibold text-[#1E1A24]">
-                          {r.specialty} &middot; Tel: {r.contactPhone || 'Not supplied'}
-                        </div>
-                        <p className="text-xs text-[#4A4453]">{r.summary}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5 shrink-0">
-                        {(['Acknowledged', 'Consultation Scheduled', 'Completed'] as const).map(
-                          (st) => (
-                            <button
-                              key={st}
-                              type="button"
-                              onClick={() => void handleReferralStatus(r.id, st)}
-                              className="rounded-full border border-[#E4D9F2] bg-white hover:border-[#5B2A86] text-[#1E1A24] px-3 py-1 text-[11px] font-semibold cursor-pointer"
-                            >
-                              {st}
-                            </button>
-                          )
-                        )}
-                      </div>
+                  {myProfiles.length ? (
+                    <div className="mt-5 space-y-5">
+                      {organisationProfiles.length > 0 && <div><div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#78698A]"><Building2 className="h-4 w-4" /> Organisations & chambers</div><div className="grid gap-3 lg:grid-cols-2">{organisationProfiles.map(renderProfileCard)}</div></div>}
+                      <div><div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#78698A]"><Users className="h-4 w-4" /> Advocates & lawyers <span className="rounded-full bg-[#F1ECF6] px-2 py-0.5 text-[9px]">{lawyerProfiles.length}</span></div>{lawyerProfiles.length ? <div className="grid gap-3 lg:grid-cols-2">{lawyerProfiles.map(renderProfileCard)}</div> : <div className="rounded-xl border border-dashed border-[#DED5E8] p-5 text-xs text-[#81778B]">No lawyer profiles yet. Add an individual advocate or link a lawyer to one of your organisations.</div>}</div>
                     </div>
-                  ))}
-                </div>
+                  ) : <div className="mt-5 rounded-2xl border border-dashed border-[#DED5E8] p-8 text-center"><Users className="mx-auto h-8 w-8 text-[#A18DAF]" /><h3 className="mt-3 text-sm font-bold text-[#3B2B4B]">Start building your legal team</h3><p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#81778B]">Register your law firm or legal-aid organisation, then add individual lawyer profiles under it. Lawyers can also register independently.</p><button type="button" onClick={() => setActiveTab('register')} className={`${primaryButton} mt-4`}><Plus className="h-3.5 w-3.5" /> Create first profile</button></div>}
+                  <div className="mt-5 rounded-xl bg-[#F7F3FB] p-3 text-[10px] leading-4 text-[#665475]">Team links organise public professional profiles under your account. They do not grant another person access to your login, private client information or certificate vault.</div>
+                </section>
               )}
-            </section>
+
+              {activeTab === 'referrals' && (
+                <section className={`${panel} p-5`}>
+                  <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-[#211A2B]">Referrals & appointments</h2><p className="mt-1 text-xs text-[#766D80]">Track citizen referrals received by your managed profiles and update their progress.</p></div><span className="rounded-full bg-[#F2EDF8] px-3 py-1.5 text-[10px] font-bold text-[#5B2A86]">{incomingReferrals.length} total</span></div>
+                  <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_210px]"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#91869C]" /><input value={referralQuery} onChange={(e) => setReferralQuery(e.target.value)} placeholder="Search reference, district, service…" className={`${field} pl-9`} /></div><div className="relative"><Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#91869C]" /><select value={referralFilter} onChange={(e) => setReferralFilter(e.target.value)} className={`${field} pl-9`}><option value="all">All statuses</option>{['Submitted', 'Acknowledged', 'Consultation Scheduled', 'Completed', 'Declined'].map((s) => <option key={s} value={s}>{s}</option>)}</select></div></div>
+                  <div className="mt-4 space-y-3">{filteredReferrals.length ? filteredReferrals.map(renderReferralCard) : <div className="rounded-xl border border-dashed border-[#DED5E8] p-7 text-center text-xs text-[#81778B]">{incomingReferrals.length ? 'No referrals match your current search or status filter.' : 'No referrals have been assigned to your profiles yet.'}</div>}</div>
+                </section>
+              )}
+
+              {activeTab === 'verification' && (
+                <section className={`${panel} p-5`}>
+                  <div><h2 className="font-display text-lg font-bold text-[#211A2B]">Professional credentials & verification</h2><p className="mt-1 text-xs leading-5 text-[#766D80]">Upload practising certificates for individual advocates. Organisation profiles are reviewed separately by HakiConnect administrators.</p></div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#EFF9F2] p-3"><p className="text-[10px] font-bold text-[#4A805E]">Verified</p><p className="mt-1 text-xl font-bold text-[#246A42]">{verifiedProfiles.length}</p></div><div className="rounded-xl bg-[#FFF9EC] p-3"><p className="text-[10px] font-bold text-[#8A6B31]">Pending / review</p><p className="mt-1 text-xl font-bold text-[#79520B]">{pendingProfiles.length}</p></div><div className="rounded-xl bg-[#F5F0FA] p-3"><p className="text-[10px] font-bold text-[#705B85]">Lawyer credentials</p><p className="mt-1 text-xl font-bold text-[#5B2A86]">{lawyerProfiles.filter((p) => p.hasPrivateCertificate).length}/{lawyerProfiles.length}</p></div></div>
+                  <div className="mt-5 space-y-3">{myProfiles.length ? myProfiles.map((p) => <article key={p.id} className="rounded-2xl border border-[#E8E2EF] p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-bold text-[#211A2B]">{p.name}</h3><p className="mt-1 text-[10px] text-[#81778B]">{p.providerType === 'lawyer' ? 'Advocate / Lawyer' : p.providerType === 'law_firm' ? 'Law firm / Chambers' : 'Legal-aid organisation'} · {p.verificationStatus}</p></div><span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${badgeTone(p.verificationStatus)}`}>{p.verificationStatus}</span></div>{p.providerType === 'lawyer' ? <div className="mt-3 grid gap-2 md:grid-cols-[1fr_180px_auto] md:items-end"><div><label className="mb-1 block text-[10px] font-bold text-[#51475D]">Practising certificate (PDF, JPG or PNG · max 5 MB)</label><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setUploadFiles((prev) => ({ ...prev, [p.id]: e.target.files?.[0] || null }))} className="w-full rounded-xl border border-[#E2DCEB] bg-[#FCFBFE] p-2 text-[10px]" /></div><div><label className="mb-1 block text-[10px] font-bold text-[#51475D]">Certificate expiry date</label><input type="date" value={expiryDates[p.id] || p.certificateExpiryDate || ''} onChange={(e) => setExpiryDates((prev) => ({ ...prev, [p.id]: e.target.value }))} className={field} /></div><button type="button" disabled={uploadingCertId === p.id} onClick={() => void handleCertUpload(p.id)} className={primaryButton}><Upload className="h-3.5 w-3.5" />{uploadingCertId === p.id ? 'Uploading…' : 'Upload certificate'}</button></div> : <p className="mt-3 rounded-xl bg-[#F8F5FB] p-3 text-[10px] leading-4 text-[#6D6179]">Organisation verification is reviewed by HakiConnect. Do not upload a lawyer's practising certificate as an organisation document.</p>}{p.providerType === 'lawyer' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE9F3] pt-3">{p.hasPrivateCertificate ? <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#246A42]"><FileCheck2 className="h-3.5 w-3.5" /> Stored privately: {p.certificateOriginalName || 'Certificate uploaded'}</span> : <span className="text-[10px] text-[#8A5A00]">No practising certificate uploaded yet.</span>}{p.hasPrivateCertificate && <button type="button" disabled={downloadingCertId === p.id} onClick={() => void handleDownloadCert(p)} className="text-[10px] font-bold text-[#5B2A86] hover:underline">{downloadingCertId === p.id ? 'Downloading…' : 'Download certificate'}</button>}</div>}<p className="mt-2 text-[10px] leading-4 text-[#81778B]">{p.verificationSourceNote}</p></article>) : <div className="rounded-xl border border-dashed border-[#DED5E8] p-6 text-center text-xs text-[#81778B]">Register a lawyer or organisation profile to begin verification.</div>}</div>
+                  <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#E7E1EF] bg-[#FAF8FD] p-3 text-[10px] leading-4 text-[#6D6179]"><FileLock2 className="mt-0.5 h-4 w-4 shrink-0 text-[#5B2A86]" /> Certificates are handled through the authenticated private-file endpoint, not a public URL. Only the profile owner and authorised HakiConnect administrators can access them. Do not upload client files here.</div>
+                </section>
+              )}
+
+              {activeTab === 'register' && (
+                <section className={`${panel} p-5 sm:p-6`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-[#211A2B]">Add a lawyer or organisation</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-[#766D80]">Create a profile for an individual advocate, law firm or legal-aid organisation. New profiles are always pending until independently reviewed.</p></div><span className="rounded-full bg-[#FFF9EC] px-3 py-1.5 text-[10px] font-bold text-[#8A5A00]">Admin verification required</span></div>
+                  <form onSubmit={handleRegister} className="mt-5 space-y-5">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Profile type *</label><select value={providerType} onChange={(e) => { setProviderType(e.target.value as 'lawyer' | 'law_firm' | 'legal_aid_org'); setParentProviderId(''); }} className={field}><option value="lawyer">Individual advocate / lawyer</option><option value="law_firm">Law firm / chambers</option><option value="legal_aid_org">Legal-aid organisation / clinic</option></select></div>
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">{providerType === 'lawyer' ? 'Advocate full name *' : 'Registered organisation name *'}</label><input required value={name} onChange={(e) => setName(e.target.value)} placeholder={providerType === 'lawyer' ? 'e.g. Sarah Namusoke' : 'e.g. Namukasa & Co. Advocates'} className={field} /></div>
+                    </div>
+                    {providerType === 'lawyer' && organisationProfiles.length > 0 && <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Link to an organisation (optional)</label><select value={parentProviderId} onChange={(e) => setParentProviderId(e.target.value)} className={field}><option value="">Independent / not linked</option>{organisationProfiles.map((org) => <option key={org.id} value={org.id}>{org.name} · {org.providerType === 'law_firm' ? 'Law firm' : 'Legal-aid organisation'}</option>)}</select><p className="mt-1 text-[10px] text-[#81778B]">Only organisations owned by this account appear here. This links the public profiles; it does not grant the lawyer access to your account.</p></div>}
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">ULS roll number {providerType === 'lawyer' ? '*' : '(if applicable)'}</label><input value={ulsRollNumber} onChange={(e) => setUlsRollNumber(e.target.value)} placeholder="As recorded by ULS" className={field} /></div>
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">District *</label><select required value={district} onChange={(e) => setDistrict(e.target.value)} className={field}>{UGANDA_DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}</select></div>
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Town / sub-county</label><input value={town} onChange={(e) => setTown(e.target.value)} placeholder="e.g. Ntinda / Central" className={field} /></div>
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Office address</label><input value={locationDetails} onChange={(e) => setLocationDetails(e.target.value)} placeholder="Building, street or office" className={field} /></div>
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Contact phone</label><input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+256 7XX XXX XXX" className={field} /></div>
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Contact email</label><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={field} /></div>
+                      <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Office hours</label><input value={officeHours} onChange={(e) => setOfficeHours(e.target.value)} className={field} /></div>
+                    </div>
+                    <div><label className="mb-2 block text-xs font-bold text-[#443A50]">Legal practice areas *</label><div className="flex flex-wrap gap-2">{LEGAL_SPECIALTIES.map((spec) => { const selected = specialties.includes(spec); return <button key={spec} type="button" onClick={() => toggleSpecialty(spec)} className={`rounded-full border px-3 py-1.5 text-[10px] font-semibold transition ${selected ? 'border-[#5B2A86] bg-[#5B2A86] text-white' : 'border-[#E2DCEB] bg-white text-[#665B72] hover:border-[#B9A6CE]'}`}>{spec}</button>; })}</div></div>
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[#443A50]"><input type="checkbox" checked={offersLegalAid} onChange={(e) => setOffersLegalAid(e.target.checked)} className="accent-[#5B2A86]" /> Offers free legal aid, pro bono or low-fee assistance to eligible clients</label>
+                    {offersLegalAid && <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Legal-aid scope</label><input value={proBonoNotes} onChange={(e) => setProBonoNotes(e.target.value)} placeholder="Describe eligibility and types of assistance offered" className={field} /></div>}
+                    <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Professional profile / organisation description</label><textarea rows={4} value={bio} onChange={(e) => setBio(e.target.value)} placeholder="Describe your experience, services and how citizens can reach you…" className={field} /></div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEE9F3] pt-4"><p className="max-w-xl text-[10px] leading-4 text-[#81778B]">Submitting does not confer practising rights or guarantee directory verification. HakiConnect administrators review each profile and supporting evidence.</p><button type="submit" disabled={registering} className={primaryButton}><Plus className="h-3.5 w-3.5" />{registering ? 'Submitting…' : 'Submit for verification'}</button></div>
+                  </form>
+                </section>
+              )}
+            </>
           )}
-
-          {/* Register New Profile Form */}
-          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
-            <div>
-              <h2 className="font-display font-bold text-lg text-[#1E1A24] flex items-center gap-2">
-                <Plus className="w-5 h-5 text-[#5B2A86]" />
-                Register Advocate, Law Firm, or Legal Aid Clinic
-              </h2>
-              <p className="text-xs text-[#6B6475]">
-                Submitted profiles start at <strong>Pending verification</strong> and appear in the
-                public directory honestly labeled until an Administrator reviews your certificate.
-              </p>
-            </div>
-
-            <form onSubmit={handleRegister} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold mb-1">Full Name / Organization Name *</label>
-                  <input
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Namukasa & Co. Advocates"
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Provider Type</label>
-                  <select
-                    value={providerType}
-                    onChange={(e) =>
-                      setProviderType(e.target.value as 'lawyer' | 'law_firm' | 'legal_aid_org')
-                    }
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  >
-                    <option value="lawyer">Individual Advocate / Lawyer</option>
-                    <option value="law_firm">Law Firm / Chambers</option>
-                    <option value="legal_aid_org">Legal Aid Organization / Clinic</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Uganda Law Society Roll No.</label>
-                  <input
-                    value={ulsRollNumber}
-                    onChange={(e) => setUlsRollNumber(e.target.value)}
-                    placeholder="Optional for organizations"
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">District *</label>
-                  <select
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  >
-                    {UGANDA_DISTRICTS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Town / Sub-county</label>
-                  <input
-                    value={town}
-                    onChange={(e) => setTown(e.target.value)}
-                    placeholder="e.g. Ntinda / Central"
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Office Address</label>
-                  <input
-                    value={locationDetails}
-                    onChange={(e) => setLocationDetails(e.target.value)}
-                    placeholder="Plot / Building / Street"
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Contact Phone</label>
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+256 7XX XXX XXX"
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Contact Email</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold mb-1">Office Hours</label>
-                  <input
-                    value={officeHours}
-                    onChange={(e) => setOfficeHours(e.target.value)}
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold mb-1.5">
-                  Legal Specialties (Select at least one) *
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {LEGAL_SPECIALTIES.map((spec) => {
-                    const selected = specialties.includes(spec);
-                    return (
-                      <button
-                        key={spec}
-                        type="button"
-                        onClick={() => toggleSpecialty(spec)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#5B2A86] text-white'
-                            : 'bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2]'
-                        }`}
-                      >
-                        {spec}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#1E1A24] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={offersLegalAid}
-                  onChange={(e) => setOffersLegalAid(e.target.checked)}
-                  className="accent-[#5B2A86]"
-                />
-                Offers free legal aid / pro bono or low-fee assistance for vulnerable clients
-              </label>
-
-              {offersLegalAid && (
-                <div>
-                  <label className="block text-xs font-bold mb-1">Pro Bono / Legal Aid Scope</label>
-                  <input
-                    value={proBonoNotes}
-                    onChange={(e) => setProBonoNotes(e.target.value)}
-                    placeholder="e.g. Free bail applications and domestic violence consultations for indigent families"
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold mb-1">Practice Biography</label>
-                <textarea
-                  rows={3}
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="Describe your experience and how citizens can reach your chambers..."
-                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-3 text-sm"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-6 py-2.5 text-sm font-bold cursor-pointer"
-              >
-                Submit Profile (Starts as Pending verification)
-              </button>
-            </form>
-          </section>
         </div>
       )}
     </AppShell>
