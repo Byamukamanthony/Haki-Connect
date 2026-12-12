@@ -538,7 +538,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         primaryCtaLabel={t.ctaAsk}
         primaryCtaPath="/ask/"
       >
-        <div className="max-w-xl mx-auto rounded-3xl bg-white border border-[#E4D9F2] p-6 sm:p-7 shadow-xs space-y-5">
+        <div className="max-w-xl mx-auto rounded-2xl bg-white border border-[#E4D9F2] p-4 sm:p-4 shadow-xs space-y-4">
           <div className="flex items-center gap-3">
             <img
               src="/static/pwa/icon-192.png"
@@ -880,7 +880,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           >
             <form
               onSubmit={handlePasswordReset}
-              className="bg-white rounded-2xl border border-[#E4D9F2] p-5 max-w-md w-full space-y-3 shadow-xl"
+              className="bg-white rounded-2xl border border-[#E4D9F2] p-4 max-w-md w-full space-y-3 shadow-xl"
             >
               <div className="flex items-center gap-2 font-display font-bold text-base text-[#1E1A24]">
                 <KeyRound className="w-4 h-4 text-[#5B2A86]" />
@@ -967,7 +967,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         primaryCtaLabel="Sign In"
         primaryCtaPath="/account/login/"
       >
-        <section className="rounded-2xl bg-white border border-[#E4D9F2] p-6 max-w-xl space-y-4">
+        <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 max-w-xl space-y-4">
           <h2 className="font-display font-bold text-xl text-[#1E1A24]">{t.dashboardTitle}</h2>
           <p className="text-sm text-[#4A4453]">
             Sign in with Google or Email to access your saved legal guidance, bookmarked lawyers,
@@ -1006,7 +1006,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       primaryCtaPath="/ask/"
     >
       {/* Top Account Strip + Quick Counts */}
-      <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 flex flex-wrap items-center justify-between gap-4">
+      <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-[#5B2A86] text-white font-display font-bold text-lg flex items-center justify-center">
             {(user.fullName || user.username).slice(0, 2).toUpperCase()}
@@ -1110,7 +1110,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       </div>
 
       {dashLoading ? (
-        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
           Loading your records...
         </div>
       ) : (
@@ -1118,7 +1118,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           {dashTab === 'guidance' && (
             <section className="space-y-3">
               {savedGuidance.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   No saved legal guidance yet. Ask HakiConnect AI about an arrest or legal topic and
                   click <strong>Save Guidance</strong>.
                 </div>
@@ -1168,7 +1168,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           {dashTab === 'providers' && (
             <section className="space-y-3">
               {savedProviders.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   No bookmarked lawyers or legal aid clinics yet. Browse the Directory to save
                   providers for quick access.
                 </div>
@@ -1211,7 +1211,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           {dashTab === 'referrals' && (
             <section className="space-y-3">
               {referrals.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   You have not requested a legal referral yet.
                 </div>
               ) : (
@@ -1244,7 +1244,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           {dashTab === 'assessments' && (
             <section className="space-y-3">
               {assessments.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   No family needs assessments saved yet. Complete one on the Family Support page.
                 </div>
               ) : (
@@ -1302,7 +1302,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           {dashTab === 'chats' && (
             <section className="space-y-3">
               {conversations.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   No past AI consultations recorded yet.
                 </div>
               ) : (
@@ -1349,7 +1349,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           {dashTab === 'cases' && (
             <section className="space-y-3">
               {cases.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   No cases reported yet. Use Report Case to submit a Local Council / Police report.
                 </div>
               ) : (
@@ -1381,7 +1381,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           )}
 
           {dashTab === 'profile' && (
-            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 max-w-2xl space-y-4">
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 max-w-2xl space-y-4">
               <div className="flex items-center gap-2 font-display font-bold text-base text-[#1E1A24]">
                 <UserIcon className="w-4 h-4 text-[#5B2A86]" />
                 Account Profile, Uganda Residence &amp; Language Settings
