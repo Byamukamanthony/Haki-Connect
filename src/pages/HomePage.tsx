@@ -131,7 +131,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
           {/* 2. Signature Bento Grid — Law-First Visual + 50% Fewer Words */}
           <section className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
             {/* CSS selector 1: Constitutional Arrest & Bail Visual Card (Replaces map route with Scales & 48h Law Graphic) */}
-            <div className="md:col-span-6 rounded-2xl bg-white text-[#25242A] border border-[#E8E7E3] p-5 sm:p-6 flex flex-col justify-between min-h-[215px] sm:min-h-[270px] relative overflow-hidden">
+            <div className="md:col-span-6 rounded-2xl bg-gradient-to-br from-[#4B236C] via-[#5B2A86] to-[#76509B] text-white border border-[#5B2A86] p-5 sm:p-6 flex flex-col justify-between min-h-[215px] sm:min-h-[270px] relative overflow-hidden">
               {/* Law-native backdrop: subtle radial halo + constitutional scales & 48h beacon */}
               <svg
                 aria-hidden="true"
@@ -140,13 +140,13 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               >
                 <defs>
                   <radialGradient id="lawGlow" cx="78%" cy="28%" r="55%">
-                    <stop offset="0%" stopColor="#6E36A0" stopOpacity="0.45" />
+                    <stop offset="0%" stopColor="#D8B9F0" stopOpacity="0.30" />
                     <stop offset="100%" stopColor="#1E1A24" stopOpacity="0" />
                   </radialGradient>
                 </defs>
                 <rect width="400" height="260" fill="url(#lawGlow)" />
                 {/* Architectural legal scales motif (top-right, calm low-contrast watermark) */}
-                <g transform="translate(275, 42)" stroke="#68458A" strokeOpacity="0.12" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <g transform="translate(275, 42)" stroke="#E7D5F5" strokeOpacity="0.24" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="40" y1="8" x2="40" y2="86" />
                   <line x1="18" y1="86" x2="62" y2="86" />
                   <line x1="6" y1="26" x2="74" y2="26" />
@@ -156,9 +156,9 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 </g>
               </svg>
 
-              <div className="relative flex items-center justify-between text-xs text-[#68458A] font-medium">
+              <div className="relative flex items-center justify-between text-xs text-[#E9DDF2] font-semibold">
                 <span>Constitution Art. 23</span>
-                <span className="inline-flex items-center gap-1.5 text-white">
+                <span className="inline-flex items-center gap-1.5 text-[#F5EDF9]">
                   <span className="w-2 h-2 rounded-full bg-[#A87FE0]" />
                   Know your rights
                 </span>
@@ -169,7 +169,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                   <h2 className="font-display text-2xl sm:text-[26px] font-bold leading-tight">
                     Arrest &amp; Bail
                   </h2>
-                  <p className="mt-1 text-xs text-[#74717A]">
+                  <p className="mt-1 text-xs text-[#E9DDF2]">
                     48h court rule · Free Police Bond
                   </p>
                 </div>
@@ -179,7 +179,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                   onClick={() =>
                     launchSituation('family_arrested', 'A family member has been arrested.')
                   }
-                  className="shrink-0 rounded-full bg-white text-[#1E1A24] hover:bg-[#F3EEF9] px-5 py-2.5 text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                  className="shrink-0 rounded-full bg-white text-[#4B236C] hover:bg-[#F2ECF7] px-5 py-2.5 text-xs font-bold shadow-sm transition-colors cursor-pointer"
                 >
                   Open Guide
                 </button>
@@ -191,7 +191,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('/ask/')}
-                className="w-full text-left rounded-2xl bg-[#F1ECF4] hover:bg-[#EAE2F0] text-[#25242A] border border-[#E6DDEB] p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                className="w-full text-left rounded-2xl bg-[#EDE3F4] hover:bg-[#E4D5EF] text-[#25242A] border border-[#E6DDEB] p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
               >
                 <div>
                   <div className="font-display text-xl sm:text-2xl font-bold tracking-tight">
