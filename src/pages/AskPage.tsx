@@ -646,6 +646,8 @@ export default function AskPage({ onNavigate }: AskPageProps) {
 
   const starterSituations = showAllPrompts ? t.situations : t.situations.slice(0, 4);
 
+  const widowLandDisputePrompt = "I am a widow living in Kitgum District with five children. My late husband's relatives are claiming that the land where we have lived and farmed for years belongs to them. They are threatening to remove us.\n\nMy husband passed away without leaving a clear will. I have some documents showing our occupation of the land, but I do not know whether I have inheritance rights or what legal protections are available to me and my children.\n\nUnder Ugandan law:\n1. What rights might I have as a surviving spouse?\n2. What protections apply to family land?\n3. What should I do if the relatives attempt to evict us?\n4. Which documents should I collect?\n5. Where can I obtain affordable legal assistance in Kitgum?\n\nExplain the applicable laws, relevant sections and practical steps. Distinguish established legal rights from matters that depend on further evidence.";
+
   return (
     <AppShell currentPath="/ask/" onNavigate={onNavigate}>
       <div className="mx-auto max-w-[820px]">
@@ -758,6 +760,19 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                       </div>
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => void sendPrompt(widowLandDisputePrompt, null)}
+                    className="sm:col-span-2 text-left rounded-xl bg-[#F3EEF9] hover:bg-[#E9DDF2] border border-[#DCCAE8] px-3.5 py-3 transition-colors cursor-pointer"
+                  >
+                    <div className="text-[11px] font-medium text-[#5B2A86]">Land &amp; succession · Fictional scenario</div>
+                    <div className="text-xs sm:text-sm font-semibold text-[#1E1A24] mt-0.5">
+                      Widow facing a family land dispute
+                    </div>
+                    <div className="text-[11px] text-[#6B6475] mt-1">
+                      Kitgum · Five children · Inheritance and eviction concerns
+                    </div>
+                  </button>
                 </div>
 
                 <div className="flex items-center justify-center gap-4 text-xs">
