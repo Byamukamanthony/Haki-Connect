@@ -12,6 +12,7 @@ import AppShell from '../components/AppShell';
 import { useApp } from '../context/AppContext';
 import { LEGAL_LIBRARY, POLICE_BOND_VS_COURT_BAIL } from '../data/legalCorpus';
 import type { LegalResourceTopic } from '../types';
+import { UGANDA_CASE_LAW, type CaseLawCategory } from '../data/caseLaw';
 
 interface LawsPageProps {
   onNavigate: (path: string) => void;
@@ -22,6 +23,9 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<LegalResourceTopic>(LEGAL_LIBRARY[0]);
   const [previewPdf, setPreviewPdf] = useState<string | null>(null);
+  const [showCaseLaw, setShowCaseLaw] = useState(false);
+  const [caseQuery, setCaseQuery] = useState('');
+  const [caseCategory, setCaseCategory] = useState<CaseLawCategory | 'all'>('all');
 
   const filtered = query.trim()
     ? LEGAL_LIBRARY.filter(
@@ -51,7 +55,23 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
             <h2 className="font-display text-lg font-bold text-[#1E1A24]">{t.lawsTitle}</h2>
             <p className="text-xs sm:text-sm text-[#6B6475] mt-0.5">{t.lawsSub}</p>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 w-full sm:w-80">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setShowCaseLaw(false)}
+              className={`rounded-full px-4 py-2 text-xs font-bold border ${!showCaseLaw ? 'bg-[#5B2A86] text-white border-[#5B2A86]' : 'bg-white text-[#5B2A86] border-[#E4D9F2]'}`}
+            >
+              Acts &amp; Statutes
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCaseLaw(true)}
+              className={`rounded-full px-4 py-2 text-xs font-bold border ${showCaseLaw ? 'bg-[#5B2A86] text-white border-[#5B2A86]' : 'bg-white text-[#5B2A86] border-[#E4D9F2]'}`}
+            >
+              Previous Court Cases
+            </button>
+          </div>
+          {!showCaseLaw && <div className="flex items-center gap-2 rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 w-full sm:w-80">
             <Search className="w-4 h-4 text-[#5B2A86]" />
             <input
               type="text"
@@ -60,10 +80,69 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               placeholder="Search sections, bail, land, succession..."
               className="w-full bg-transparent outline-none text-sm"
             />
-          </div>
+          </div>}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
+        {showCaseLaw && (
+          <section className="space-y-4">
+            <div className="rounded-2xl border border-[#E4D9F2] bg-white p-5 space-y-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[#1E1A24]">Ugandan Case Law Library</h3>
+                <p className="text-xs text-[#6B6475] mt-1">Curated judgments linked to common legal questions. Supreme Court and Constitutional Court decisions are marked as binding; High Court examples are marked persuasive.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  value={caseQuery}
+                  onChange={(e) => setCaseQuery(e.target.value)}
+                  placeholder="Search case, principle, citation or issue..."
+                  className="flex-1 min-w-[220px] rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
+                />
+                <select
+                  value={caseCategory}
+                  onChange={(e) => setCaseCategory(e.target.value as CaseLawCategory | 'all')}
+                  className="rounded-xl border border-[#E4D9F2] bg-white px-3 py-2 text-sm"
+                >
+                  <option value="all">All categories</option>
+                  {[...new Set(UGANDA_CASE_LAW.map((item) => item.category))].map((category) => (
+                    <option key={category} value={category}>{category}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+              {UGANDA_CASE_LAW.filter((item) => {
+                const matchesCategory = caseCategory === 'all' || item.category === caseCategory;
+                const searchText = [item.title, item.citation, item.court, item.category, item.principle, item.tags.join(' ')].join(' ').toLowerCase();
+                return matchesCategory && (!caseQuery.trim() || searchText.includes(caseQuery.toLowerCase()));
+              }).map((item) => (
+                <article key={item.id} className="rounded-2xl border border-[#E4D9F2] bg-white p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#F3EEF9] text-[#5B2A86] px-2.5 py-1 text-[10px] font-bold">{item.category}</span>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${item.authority === 'Binding' ? 'bg-[#EAF6EE] text-[#24643E]' : 'bg-amber-50 text-amber-800'}`}>{item.authority} authority</span>
+                  </div>
+                  <div>
+                    <h4 className="font-display font-bold text-sm text-[#1E1A24]">{item.title}</h4>
+                    <p className="text-[11px] text-[#6B6475] mt-1">{item.citation} · {item.court} · {item.date}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-[#5B2A86]">Principle from the judgment</p>
+                    <p className="text-xs leading-relaxed text-[#4A4453] mt-1">{item.principle}</p>
+                  </div>
+                  <div className="rounded-xl bg-[#FAF8FD] p-3 space-y-1">
+                    <p className="text-xs font-bold text-[#1E1A24]">How HakiConnect should use it</p>
+                    <p className="text-xs leading-relaxed text-[#4A4453]">{item.howToUse}</p>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#8A4B16]"><strong>Limit:</strong> {item.limits}</p>
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B2A86] hover:underline">
+                    <ExternalLink className="w-3.5 h-3.5" /> Read judgment on ULII
+                  </a>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {!showCaseLaw && <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
           {/* Left Statute Selector */}
           <div className="space-y-2.5">
             {filtered.map((topic) => {
@@ -236,7 +315,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               </div>
             </div>
           </div>
-        </div>
+        </div>}
       </div>
     </AppShell>
   );
