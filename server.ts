@@ -1442,12 +1442,15 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       // Attach only the legal topics selected from the user's question. This avoids
       // manufacturing citations from words in the generated answer or linking a case
       // judgment where the actual instrument (e.g. the Bail Practice Directions) is needed.
-      const citationTopics = question ? getRelevantLegalTopics(question) : [];
-      const citations: Array<{ title: string; section: string; pdfUrl?: string; officialUrl?: string }> =
+      const citationTopics = question
+        ? getRelevantLegalTopics(question).filter((topic) =>
+            !['penal-criminal-procedure', 'children-trafficking-privacy'].includes(topic.id)
+          )
+        : [];
+      const citations: Array<{ title: string; section: string; officialUrl?: string }> =
         citationTopics.map((topic) => ({
           title: topic.shortTitle || topic.title,
           section: topic.keyProvisions.slice(0, 4).map((item) => item.section).join('; ') || 'Relevant provisions',
-          ...(topic.pdfPath ? { pdfUrl: topic.pdfPath } : {}),
           ...(topic.officialUrl ? { officialUrl: topic.officialUrl } : {}),
         }));
 
