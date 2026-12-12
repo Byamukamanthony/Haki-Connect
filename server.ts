@@ -613,10 +613,11 @@ async function generateWithGeminiResilience(params: {
   if (useMapsGrounding) {
     try {
       const grounded = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.8-flash',
         contents,
         config: {
           systemInstruction,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           tools: [{ googleMaps: {} }],
           ...(latLng ? { toolConfig: { retrievalConfig: { latLng } } } : {}),
         },
@@ -626,16 +627,21 @@ async function generateWithGeminiResilience(params: {
         return { text, mapLinks: extractMapsGroundingLinks(grounded) };
       }
     } catch {
-      // Gracefully fall back to standard gemini-4-hydrogen if googleMaps tool hits quota or is unsupported for this turn
+      // Gracefully fall back to standard gemini-3.8-flash if Google Maps grounding hits quota or is unsupported for this turn
     }
   }
 
   let lastErr: unknown;
-  const attempts: Array<{ model: string; thinking: boolean; delayMs: number }> = [
-    { model: 'gemini-4-hydrogen', thinking: true, delayMs: 0 },
-    { model: 'gemini-4-hydrogen', thinking: true, delayMs: 550 },
-    { model: 'gemini-3.5-flash-lite', thinking: false, delayMs: 350 },
-  ];
+  const attempts: Array<{ model: string; thinking: boolean; delayMs: number }> = useMapsGrounding
+    ? [
+        { model: 'gemini-3.8-flash', thinking: false, delayMs: 0 },
+        { model: 'gemini-3.5-flash-lite', thinking: false, delayMs: 0 },
+      ]
+    : [
+        { model: 'gemini-4-hydrogen', thinking: true, delayMs: 0 },
+        { model: 'gemini-4-hydrogen', thinking: true, delayMs: 550 },
+        { model: 'gemini-3.5-flash-lite', thinking: false, delayMs: 350 },
+      ];
 
   for (const step of attempts) {
     if (step.delayMs > 0) {
