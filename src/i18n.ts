@@ -95,8 +95,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       portal: 'Institutional Dashboard',
       admin: 'Admin',
     },
-    situationsHeading: 'What are you dealing with right now?',
-    situationsSub: 'Select a situation or describe what happened in your own words.',
+    situationsHeading: 'What do you need help with?',
+    situationsSub: 'Choose a situation or describe it.',
     situations: [
       { id: 'family_arrested', label: 'A family member has been arrested.', category: 'Criminal & Bail', urgent: true },
       { id: 'i_was_arrested', label: 'I have been arrested.', category: 'Criminal & Bail', urgent: true },
@@ -111,14 +111,14 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     ],
     arrestBannerTitle: '48-Hour Constitutional Rule & Bail Rights',
     arrestBannerDesc:
-      'In Uganda, an arrested person must be brought before a court within 48 hours (Art. 23(4)), informed immediately in a language they understand, and given access to family and a lawyer.',
+      'An arrested person must reach court within 48 hours (Art. 23(4)), understand the reason, and access family and a lawyer.',
     arrestBannerCta: 'Open Full Arrest & Bail Guide',
     bondVsBailTitle: 'Police Bond vs Court Bail (Know the Difference)',
     policeBondTitle: 'Police Bond (At Police Station)',
     courtBailTitle: 'Court Bail (Before a Magistrate or Judge)',
     directoryTitle: 'Verified Legal Assistance Directory',
     directorySub:
-      'Search Uganda legal aid organizations, law firms, and advocates by district, specialty, and pro bono availability. Verification is strictly reviewed by administrators.',
+      'Find verified lawyers and legal-aid providers by district or specialty.',
     searchPlaceholder: 'Search by name, district, town, or legal issue...',
     filterDistrict: 'All Districts',
     filterSpecialty: 'All Specialties',
@@ -129,18 +129,18 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     requestReferral: 'Request Referral',
     familyTitle: 'Family Needs Assessment & Support Pathways',
     familySub:
-      'Share what your household is facing so HakiConnect can match verified child welfare, community, economic, and legal support services near you.',
+      'Find local child, community, financial and legal support.',
     familySubmit: 'Identify Support Pathways',
     privacyNoticeFamily:
-      'Your privacy is protected. Sensitive questions are optional unless needed for an urgent safety referral.',
-    findTitle: 'Find Nearby Police, LC Offices, Courts & Legal Aid',
+      'Your details stay private. Sensitive questions are optional.',
+    findTitle: 'Nearby police, courts, LC & legal aid',
     findSub:
-      'Locate verified Ugandan public institutions alongside live Google Maps results near your current location or district.',
+      'Find verified offices and nearby places.',
     useMyLocation: 'Use My Location',
     helplinesTitle: 'Free Ugandan Helplines',
     lawsTitle: 'Ugandan Legal Framework & Primary PDFs',
     lawsSub:
-      'Authoritative constitutional provisions, Acts of Uganda, and 2022 Bail Guidelines with original ULII PDFs openable in-app.',
+      'Ugandan laws, constitutional provisions and 2022 Bail Guidelines.',
     dashboardTitle: 'My Personal Dashboard',
     portalTitle: 'Institutional Legal Services Dashboard',
     adminTitle: 'Administration & Verification Console',
@@ -165,7 +165,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       logoutBtn: 'Sign out',
     },
     disclaimer:
-      'General legal information grounded in Ugandan law — not a substitute for an advocate.',
+      'General Ugandan legal information; not a substitute for an advocate.',
     footer: 'HakiConnect · Justice closer to home · Multilingual Ugandan Legal Support',
   },
   Luganda: {
@@ -203,14 +203,14 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     ],
     arrestBannerTitle: 'Etteeka ly’Essaawa 48 n’Eddembe ly’Okweyimirirwa',
     arrestBannerDesc:
-      'Mu Uganda, omuntu akwatiddwa alina okutwalibwa mu kkooti munda w’essaawa 48 (Art. 23(4)), okubuulirwa ensonga mu lulimi lw’ategeera, n’okulaba looya n’ab’enganda ze.',
+      'Omuntu akwatiddwa alina okutwalibwa mu kkooti mu ssaawa 48 (Art. 23(4)), okutegeezebwa mu lulimi lw’ategeera n’okufuna looya n’ab’enganda.',
     arrestBannerCta: 'Soma Ebiragiro ku Kukwatibwa',
     bondVsBailTitle: 'Police Bond ne Court Bail (Manya Enjawulo)',
     policeBondTitle: 'Police Bond (Ku Poliisi - Bwereere)',
     courtBailTitle: 'Court Bail (Mu Kkooti)',
     directoryTitle: 'Looya n’Ebitongole by’Obuyambi Ebikakasiddwa',
     directorySub:
-      'Noonya looya oba ebitongole ebiyamba abantu ku bwereere mu disitulikiti yo. Abakugu bakeberebwa abakulira omukutu.',
+      'Noonya looya n’obuyambi bw’amateeka obukakasiddwa mu disitulikiti yo.',
     searchPlaceholder: 'Noonya erinnya, disitulikiti, ekibuga oba ekika ky’omusango...',
     filterDistrict: 'Disitulikiti Zonna',
     filterSpecialty: 'Emisango Gyonna',
@@ -221,10 +221,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     requestReferral: 'Saba Okukwataganyizibwa',
     familyTitle: 'Okukebera Ebyetaago by’Amaka n’Obuyambi',
     familySub:
-      'Buulira HakiConnect embeera y’amaka go tukwataganye n’obuyambi bw’abaana, LC, ebyenfuna n’amateeka kumpi naawe.',
+      'Zuula obuyambi bw’abaana, LC, ebyenfuna n’amateeka.',
     familySubmit: 'Zuula Obuyambi Obukugwanira',
     privacyNoticeFamily:
-      'Ebikwata ku maka go bikuumibwa mu kyama. Ebibuuzo ebikwatagana n’obukuumi si bya buwaze okuggyako nga kyetaagisa okuyambibwa mangu.',
+      'Ebikwata ku maka go bikuumibwa. Ebibuuzo ebimu si bya buwaze.',
     findTitle: 'Zuula Poliisi, LC, Kkooti n’Obuyambi Kumpi Naawe',
     findSub: 'Laba ebitongole ebikakasiddwa mu Uganda n’ebifo ku Google Maps.',
     useMyLocation: 'Kozesa Ekifo Kyange',
@@ -255,7 +255,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       logoutBtn: 'Ffuluma',
     },
     disclaimer:
-      'Bino bimanyisa mateeka ga Uganda mu ngeri ennyangu — tebiddira kifo kya looya.',
+      'Bino bimanyisa amateeka ga Uganda; si kifo kya looya.',
     footer: 'HakiConnect · Obwenkanya kumpi n’awaka · Obuyambi mu nnimi ez’enjawulo',
   },
   Kiswahili: {
@@ -293,14 +293,14 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     ],
     arrestBannerTitle: 'Sheria ya Katiba ya Saa 48 na Haki za Dhamana',
     arrestBannerDesc:
-      'Nchini Uganda, mtu aliyekamatwa lazima afikishwe mahakamani ndani ya saa 48 (Ibara ya 23(4)), aelezwe sababu kwa lugha anayoielewa, na aruhusiwe kuwasiliana na familia na wakili.',
+      'Aliyekamatwa lazima afikishwe mahakamani ndani ya saa 48 (Ibara ya 23(4)), aelezwe sababu kwa lugha anayoielewa na kuwasiliana na familia na wakili.',
     arrestBannerCta: 'Fungua Mwongozo wa Kukamatwa na Dhamana',
     bondVsBailTitle: 'Dhamana ya Polisi (Police Bond) vs Dhamana ya Mahakama (Court Bail)',
     policeBondTitle: 'Dhamana ya Polisi (Kituoni - Bure)',
     courtBailTitle: 'Dhamana ya Mahakama (Mbele ya Hakimu au Jaji)',
     directoryTitle: 'Orodha ya Msaada wa Kisheria Uliothibitishwa',
     directorySub:
-      'Tafuta mashirika ya msaada wa kisheria, mawakili na kampuni za sheria kwa wilaya, utaalamu, na huduma za bure.',
+      'Tafuta mawakili na msaada wa kisheria kwa wilaya au utaalamu.',
     searchPlaceholder: 'Tafuta kwa jina, wilaya, mji au tatizo la kisheria...',
     filterDistrict: 'Wilaya Zote',
     filterSpecialty: 'Utaalamu Wote',
@@ -311,12 +311,12 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     requestReferral: 'Omba Rufaa / Ushauri',
     familyTitle: 'Tathmini ya Mahitaji ya Familia na Njia za Msaada',
     familySub:
-      'Eleza hali ya kaya yako ili HakiConnect ikuunganishe na huduma za ustawi wa watoto, jamii, uchumi na sheria.',
+      'Pata msaada wa watoto, jamii, uchumi na sheria.',
     familySubmit: 'Tambua Njia za Msaada',
     privacyNoticeFamily:
-      'Faragha yako inalindwa. Maswali nyeti ni ya hiari isipokuwa yanapohitajika kwa usalama wa haraka.',
+      'Taarifa zako ni za faragha. Maswali nyeti ni hiari.',
     findTitle: 'Tafuta Polisi, Ofisi za LC, Mahakama na Msaada Karibu Nawe',
-    findSub: 'Tazama taasisi zilizothibitishwa nchini Uganda pamoja na matokeo ya Google Maps.',
+    findSub: 'Tazama ofisi zilizothibitishwa na maeneo ya karibu.',
     useMyLocation: 'Tumia Mahali Nilipo',
     helplinesTitle: 'Nambari za Msaada za Bure Uganda',
     lawsTitle: 'Mfumo wa Sheria za Uganda na PDF Rasmi',
@@ -346,7 +346,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       logoutBtn: 'Toka',
     },
     disclaimer:
-      'Hii ni taarifa ya jumla ya sheria za Uganda — si mbadala wa wakili aliyesajiliwa.',
+      'Taarifa ya jumla ya sheria za Uganda; si mbadala wa wakili.',
     footer: 'HakiConnect · Haki karibu na nyumbani · Msaada wa Kisheria wa Lugha Nyingi',
   },
 };
