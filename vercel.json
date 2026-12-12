@@ -16,5 +16,8 @@
       "source": "/((?!api/|assets/|static/|src/assets/|sw\\.js|favicon\\.ico).*)",
       "destination": "/index.html"
     }
+  ],
+  "regions": [
+    "cpt1"
   ]
 }
