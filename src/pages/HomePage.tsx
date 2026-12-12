@@ -222,19 +222,16 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                   <div className="font-display text-3xl sm:text-4xl font-extrabold text-[#5B2A86] shrink-0">999</div>
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('/report/')}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                <FileWarning className="w-4 h-4" />
+                Report case
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
-          </section>
-
-          <section className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => onNavigate('/report/')}
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
-            >
-              <FileWarning className="w-4 h-4" />
-              Report case
-              <ArrowRight className="w-4 h-4" />
-            </button>
           </section>
 
           {/* 3. Ultra-Clean Situation Selector (3 Default on Mobile/Desktop + Expandable) */}
