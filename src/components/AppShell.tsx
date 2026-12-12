@@ -15,7 +15,6 @@ import {
   PhoneCall,
   Scale,
   ShieldCheck,
-  UserCheck,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
