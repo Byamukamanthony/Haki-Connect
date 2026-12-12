@@ -654,7 +654,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                       }}
                       className="text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
                     >
-                      Change number / Resend
+                      Change / resend
                     </button>
                   </div>
                   <input
@@ -987,7 +987,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
               onClick={() => onNavigate('/account/signup/')}
               className="rounded-full border border-[#E4D9F2] text-[#1E1A24] px-5 py-2.5 text-xs font-bold cursor-pointer"
             >
-              Create Free Account
+              Create account
             </button>
           </div>
         </section>
@@ -1086,13 +1086,13 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       {/* Tab Selector incl. Profile Settings */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'guidance', label: 'Saved Guidance' },
-          { id: 'providers', label: 'Saved Providers' },
+          { id: 'guidance', label: 'Guides' },
+          { id: 'providers', label: 'Lawyers' },
           { id: 'referrals', label: 'My Referrals' },
-          { id: 'assessments', label: 'Family Assessments' },
+          { id: 'assessments', label: 'Family plans' },
           { id: 'chats', label: 'AI Conversations' },
-          { id: 'cases', label: 'Reported Cases' },
-          { id: 'profile', label: 'Profile, Residence & Language' },
+          { id: 'cases', label: 'Cases' },
+          { id: 'profile', label: 'Profile & language' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -1188,7 +1188,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                         onClick={() => onNavigate('/directory/')}
                         className="rounded-full bg-[#F3EEF9] text-[#5B2A86] px-3 py-1.5 text-xs font-bold cursor-pointer"
                       >
-                        View in Directory
+                        View profile
                       </button>
                       <button
                         type="button"
@@ -1328,7 +1328,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                         }}
                         className="rounded-full bg-[#5B2A86] text-white px-3.5 py-1.5 text-xs font-bold cursor-pointer"
                       >
-                        Resume Chat
+                        Resume
                       </button>
                       <button
                         type="button"
