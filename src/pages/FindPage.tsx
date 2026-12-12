@@ -376,7 +376,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         window.setTimeout(() => mapInstance?.invalidateSize(), 120);
       })
       .catch(() => {
-        if (!cancelled) setError('The fallback map could not be loaded. Please try again.');
+        if (!cancelled) setLocationNotice('The fallback map could not be loaded. Please try again.');
       });
 
     return () => {
