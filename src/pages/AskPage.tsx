@@ -275,45 +275,129 @@ export default function AskPage({ onNavigate }: AskPageProps) {
       if (fileArg) formData.append('document', fileArg);
 
       const res = await fetch('/api/ask', { method: 'POST', body: formData });
-      const rawText = await res.text();
-      let data: {
-        answer?: string;
-        citations?: ChatMessage['citations'];
-        mapLinks?: ChatMessage['mapLinks'];
-        crisisAlert?: boolean;
-        conversationId?: string;
-        error?: string;
-      } = {};
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        data = {};
-      }
-      if (!res.ok || !data.answer) {
-        setMessages(prevMessages);
-        if (trimmed) setQuestion(trimmed);
-        if (fileArg) setSelectedFile(fileArg);
-        setError(data.error || 'Could not get an answer right now. Please try again.');
-        return;
-      }
-      if (data.conversationId) {
-        setConversationId(data.conversationId);
+      const contentType = res.headers.get('content-type') || '';
+
+      if (contentType.includes('text/event-stream') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let streamedText = '';
+        let metadata: {
+          answer?: string;
+          citations?: ChatMessage['citations'];
+          mapLinks?: ChatMessage['mapLinks'];
+          crisisAlert?: boolean;
+          conversationId?: string;
+        } = {};
+        const botId = `${Date.now()}-b`;
+        let streamError = '';
+
+        const upsertStreamingMessage = (text: string) => {
+          setMessages((curr) => {
+            const existing = curr.findIndex((m) => m.id === botId);
+            const next: ChatMessage = {
+              id: botId,
+              role: 'bot',
+              text,
+              ...(metadata.citations ? { citations: metadata.citations } : {}),
+              ...(metadata.mapLinks ? { mapLinks: metadata.mapLinks } : {}),
+              ...(metadata.crisisAlert !== undefined ? { crisisAlert: metadata.crisisAlert } : {}),
+            };
+            if (existing < 0) return [...curr, next];
+            return curr.map((m, i) => (i === existing ? next : m));
+          });
+        };
+
         try {
-          sessionStorage.setItem('hakiConversationId', data.conversationId);
-        } catch {
-          // ignore
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const events = buffer.split(/\r?\n\r?\n/);
+            buffer = events.pop() || '';
+            for (const event of events) {
+              const dataLine = event.split(/\r?\n/).find((line) => line.startsWith('data: '));
+              if (!dataLine) continue;
+              try {
+                const payload = JSON.parse(dataLine.slice(6)) as {
+                  text?: string;
+                  answer?: string;
+                  citations?: ChatMessage['citations'];
+                  mapLinks?: ChatMessage['mapLinks'];
+                  crisisAlert?: boolean;
+                  conversationId?: string;
+                  error?: string;
+                };
+                if (payload.text) {
+                  streamedText += payload.text;
+                  upsertStreamingMessage(streamedText);
+                }
+                if (payload.answer) {
+                  metadata = payload;
+                  if (payload.answer !== streamedText) streamedText = payload.answer;
+                  upsertStreamingMessage(streamedText);
+                }
+                if (payload.error) streamError = payload.error;
+              } catch {
+                // Ignore malformed individual events; the server sends a final metadata event.
+              }
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+
+        if (!res.ok || streamError || !streamedText.trim()) {
+          setMessages((curr) => curr.filter((m) => m.id !== botId));
+          setMessages(prevMessages);
+          if (trimmed) setQuestion(trimmed);
+          if (fileArg) setSelectedFile(fileArg);
+          setError(streamError || 'Could not get an answer right now. Please try again.');
+          return;
+        }
+        if (metadata.conversationId) {
+          setConversationId(metadata.conversationId);
+          try {
+            sessionStorage.setItem('hakiConversationId', metadata.conversationId);
+          } catch {
+            // ignore
+          }
+        }
+      } else {
+        // Backwards-compatible JSON fallback for older deployments or intermediary errors.
+        const data = await res.json().catch(() => ({})) as {
+          answer?: string;
+          citations?: ChatMessage['citations'];
+          mapLinks?: ChatMessage['mapLinks'];
+          crisisAlert?: boolean;
+          conversationId?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.answer) {
+          setMessages(prevMessages);
+          if (trimmed) setQuestion(trimmed);
+          if (fileArg) setSelectedFile(fileArg);
+          setError(data.error || 'Could not get an answer right now. Please try again.');
+          return;
+        }
+        const botMsg: ChatMessage = {
+          id: `${Date.now()}-b`,
+          role: 'bot',
+          text: data.answer,
+          citations: data.citations,
+          mapLinks: data.mapLinks,
+          crisisAlert: data.crisisAlert,
+        };
+        setMessages((curr) => [...curr, botMsg]);
+        if (data.conversationId) {
+          setConversationId(data.conversationId);
+          try {
+            sessionStorage.setItem('hakiConversationId', data.conversationId);
+          } catch {
+            // ignore
+          }
         }
       }
-
-      const botMsg: ChatMessage = {
-        id: `${Date.now()}-b`,
-        role: 'bot',
-        text: data.answer,
-        citations: data.citations,
-        mapLinks: data.mapLinks,
-        crisisAlert: data.crisisAlert,
-      };
-      setMessages((curr) => [...curr, botMsg]);
     } catch {
       setMessages(prevMessages);
       if (trimmed) setQuestion(trimmed);
