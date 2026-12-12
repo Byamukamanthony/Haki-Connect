@@ -238,6 +238,18 @@ export default function HomePage({ onNavigate }: HomePageProps) {
             </div>
           </section>
 
+          <section className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => onNavigate('/report/')}
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+            >
+              <FileWarning className="w-4 h-4" />
+              Report a Case
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </section>
+
           {/* 3. Ultra-Clean Situation Selector (3 Default on Mobile/Desktop + Expandable) */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 px-1">
