@@ -485,24 +485,7 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{
 
 const legalPromptCache = new Map<string, string>();
 
-function buildUgandanLegalSystemPrompt(language: string, question: string): string {
-  let basePrompt = legalPromptCache.get(language);
-  if (!basePrompt) {
-    basePrompt = [
-      'You are HakiConnect, a clear, empathetic Ugandan legal information assistant. Motto: "Justice closer to home."',
-      `Respond exclusively in ${language}, using everyday language and explaining Ugandan legal terms simply.`,
-      'Give complete, useful answers with the same practical detail as a careful legal consultation, not one-line summaries. Keep the opening direct, then explain the relevant Ugandan legal rule, cite the Act and section/article only when verified, apply the rule to the facts the user gave, describe realistic options and step-by-step actions, flag important deadlines or risks, and state what facts are still needed. Use clear headings or numbered steps when they improve readability. Be thorough but avoid repetition, filler, and irrelevant law; scale the length to the complexity of the question. Do not omit important qualifications merely to be brief. Ask one focused clarifying question only when a missing fact materially changes the answer.',
-      'Use only verified Ugandan law and the supplied legal references. Never invent statutes, section numbers, court cases, deadlines, or contact details. If unsure, say so plainly.',
-      'Never confuse Police Bond and Court Bail: Police Bond is free and granted at a police station before court; Court Bail is granted by a court after charge. Never tell users to pay for Police Bond. Court payments must use official channels and receipts.',
-      'For arrest or detention, prioritize the 48-hour court-production rule, reasons for arrest, access to a lawyer and family/doctor, free Police Bond, and how to seek Court Bail. Explain remand deadlines only when relevant to the question.',
-      'For immediate danger, put emergency action first: Uganda Police 999 / 112; child-protection and GBV helpline 116; FIDA Uganda 0800 111 511.',
-      'Cite relevant legal provisions when supported by the references. End with a brief note that this is general legal information, not formal advice from an advocate.',
-    ].join('\n\n');
-    legalPromptCache.set(language, basePrompt);
-  }
-
-  // Retrieve only the most relevant legal topics for this question instead of
-  // sending the entire statutory corpus on every request.
+function getRelevantLegalTopics(question: string): LegalResourceTopic[] {
   const terms = new Set(question.toLowerCase().match(/[a-z]{4,}/g) || []);
   const ranked = LEGAL_LIBRARY.map((topic) => {
     const source = [
@@ -519,11 +502,30 @@ function buildUgandanLegalSystemPrompt(language: string, question: string): stri
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 4);
-  const selected = relevant.length ? relevant : ranked.slice(0, 3);
-  const corpusSummary = selected.map(({ topic }) =>
+  return (relevant.length ? relevant : ranked.slice(0, 3)).map(({ topic }) => topic);
+}
+
+function buildUgandanLegalSystemPrompt(language: string, question: string): string {
+  let basePrompt = legalPromptCache.get(language);
+  if (!basePrompt) {
+    basePrompt = [
+      'You are HakiConnect, a clear, empathetic Ugandan legal information assistant. Motto: "Justice closer to home."',
+      `Respond exclusively in ${language}, using everyday language and explaining Ugandan legal terms simply.`,
+      'Give complete, useful answers with the same practical detail as a careful legal consultation, not one-line summaries. Keep the opening direct, then explain the relevant Ugandan legal rule, cite the Act and section/article only when verified, apply the rule to the facts the user gave, describe realistic options and step-by-step actions, flag important deadlines or risks, and state what facts are still needed. Use clear headings or numbered steps when they improve readability. Be thorough but avoid repetition, filler, and irrelevant law; scale the length to the complexity of the question. Do not omit important qualifications merely to be brief. Ask one focused clarifying question only when a missing fact materially changes the answer.',
+      'Use only current, verified Ugandan law and the supplied legal references. Treat the supplied summaries as research aids, not as a substitute for the text of the Act or current Gazette amendments. Never invent statutes, section numbers, court cases, deadlines, penalties, or contact details. If a source is outdated, incomplete, or conflicts with another source, disclose that limitation and avoid stating the disputed point as settled law.',
+      'Never confuse Police Bond and Court Bail: Police Bond is free and granted at a police station before court; Court Bail is granted by a court after charge. Never tell users to pay for Police Bond. Court payments must use official channels and receipts.',
+      'For arrest or detention, prioritize the 48-hour court-production rule, reasons for arrest, access to a lawyer and family/doctor, free Police Bond, and how to seek Court Bail. Explain remand deadlines only when relevant to the question.',
+      'For immediate danger, put emergency action first: Uganda Police 999 / 112; child-protection and GBV helpline 116; FIDA Uganda 0800 111 511.',
+      'Cite relevant legal provisions only when supported by the supplied text or a current authoritative source. Distinguish binding law from practice directions, case law, and general guidance. End with a brief note that this is general legal information, not formal advice from an advocate.',
+    ].join('\\n\\n');
+    legalPromptCache.set(language, basePrompt);
+  }
+
+  const selected = getRelevantLegalTopics(question);
+  const corpusSummary = selected.map((topic) =>
     `- ${topic.title} (${topic.actCitation}): ${topic.keyProvisions.slice(0, 5).map((item) => `${item.section}: ${item.plainEnglish}`).join(' | ')}`
-  ).join('\n');
-  return `${basePrompt}\n\nRELEVANT VERIFIED UGANDAN LAW:\n${corpusSummary}`;
+  ).join('\\n');
+  return `${basePrompt}\\n\\nRELEVANT UGANDAN LEGAL RESEARCH REFERENCES (check current source text before relying on a proposition):\\n${corpusSummary}`;
 }
 function linkGuestCasesToUser(db: Database, guestToken: string | undefined, userId: string): boolean {
   if (!guestToken) return false;
@@ -1437,49 +1439,17 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           matchText
         );
 
-      const citations: Array<{ title: string; section: string; pdfUrl?: string; officialUrl?: string }> = [];
-      if (/arrest|detain|bail|bond|police|48 hour|remand|surety|okukwatibwa|okusibwa|poliisi|kukamatwa|dhamana/i.test(matchText)) {
-        citations.push({
-          title: '1995 Constitution of Uganda',
-          section: 'Articles 23, 24, 28 & 34',
-          pdfUrl: '/assets/aistudio/1995-constitution_fddc492a.pdf',
-          officialUrl: 'https://ulii.org/akn/ug/act/statute/1995/constitution/eng@2018-01-05',
-        });
-        citations.push({
-          title: '2022 Bail Guidelines (LN 8 of 2022)',
-          section: 'Paras. 5–26 (Police Bond vs Court Bail)',
-          pdfUrl: '/assets/aistudio/BAIL_GUIDELINES_74970380.pdf',
-          officialUrl: 'https://ulii.org/akn/ug/judgment/ugsc/2022/1/eng@2022-07-15',
-        });
-      }
-      if (/land|evict|bibanja|kibanja|spouse|title|boundary|ttaka|okusengula|ardhi|kiwanja/i.test(matchText)) {
-        citations.push({
-          title: 'Land Act (Cap. 236)',
-          section: 'Ss. 2, 27, 29–35, 39–40',
-          pdfUrl: '/assets/aistudio/LAND_ACT_8bc51cd3.pdf',
-        });
-      }
-      if (/domestic|violence|husband|wife|beat|abuse|protection order|okukubwa|obufumbo|unyanyasaji|ukatili/i.test(matchText)) {
-        citations.push({
-          title: 'Domestic Violence Act (Cap. 123)',
-          section: 'Ss. 2–14',
-          pdfUrl: '/assets/aistudio/Domestic_Violence_Act_2c9d6c32.pdf',
-        });
-      }
-      if (/inherit|will|widow|estate|succession|died|death|omusika|ebiraamo|urithi|mjane/i.test(matchText)) {
-        citations.push({
-          title: 'Succession Act (Cap. 268)',
-          section: 'Ss. 22–23, 30–31',
-          pdfUrl: '/assets/aistudio/SUCCESSION_ACT_627b1602.pdf',
-        });
-      }
-      if (/employ|work|salary|wage|dismiss|fired|maternity|leave|harass|omusaala|mulimu|mshahara|kazi/i.test(matchText)) {
-        citations.push({
-          title: 'Employment Act (Cap. 226)',
-          section: 'Ss. 6, 52–56, 64–65C',
-          pdfUrl: '/assets/aistudio/THE_EMPLOYMENT_ACT_d1cc6c37.pdf',
-        });
-      }
+      // Attach only the legal topics selected from the user's question. This avoids
+      // manufacturing citations from words in the generated answer or linking a case
+      // judgment where the actual instrument (e.g. the Bail Practice Directions) is needed.
+      const citationTopics = question ? getRelevantLegalTopics(question) : [];
+      const citations: Array<{ title: string; section: string; pdfUrl?: string; officialUrl?: string }> =
+        citationTopics.map((topic) => ({
+          title: topic.shortTitle || topic.title,
+          section: topic.keyProvisions.slice(0, 4).map((item) => item.section).join('; ') || 'Relevant provisions',
+          ...(topic.pdfPath ? { pdfUrl: topic.pdfPath } : {}),
+          ...(topic.officialUrl ? { officialUrl: topic.officialUrl } : {}),
+        }));
 
       if (user) {
         const db = readDb();
