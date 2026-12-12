@@ -1,17 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  APILoadingStatus,
-  APIProvider,
-  AdvancedMarker,
-  Map as GoogleMap,
-  MapCameraChangedEvent,
-  MapCameraProps,
-  useApiLoadingStatus,
-} from '@vis.gl/react-google-maps';
-import {
   CheckCircle2,
   FileWarning,
-  MapPin,
   Mic,
   Navigation,
   PhoneCall,
@@ -37,19 +27,7 @@ const DISPUTE_TYPES = [
   { id: 'Other', label: 'Other Community / Neighbourhood Issue' },
 ];
 
-const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
-
-function ReportMapLoadWatcher({ onFail }: { onFail: () => void }) {
-  const status = useApiLoadingStatus();
-  useEffect(() => {
-    if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
-      onFail();
-    }
-  }, [status, onFail]);
-  return null;
-}
-
-export default function ReportPage({ onNavigate, quotaExceeded = false }: ReportPageProps) {
+export default function ReportPage({ onNavigate }: ReportPageProps) {
   const { user } = useApp();
   const initialCoords =
     user?.district && UGANDA_DISTRICT_COORDS[user.district]
@@ -57,10 +35,6 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
       : { lat: 0.3136, lng: 32.5811 };
 
   const [coords, setCoords] = useState<{ lat: number; lng: number }>(initialCoords);
-  const [camera, setCamera] = useState<MapCameraProps>({
-    center: initialCoords,
-    zoom: 13,
-  });
   const [place, setPlace] = useState(
     user?.district ? `${user.town ? `${user.town}, ` : ''}${user.district}` : 'Kampala Central, Uganda'
   );
@@ -73,20 +47,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
   const [errorMsg, setErrorMsg] = useState('');
   const [submittedCase, setSubmittedCase] = useState<CaseItem | null>(null);
   const [recording, setRecording] = useState(false);
-  const [useOsmFallback, setUseOsmFallback] = useState<boolean>(!MAPS_KEY || quotaExceeded);
-
   const hasPinnedRef = useRef(false);
-  const leafletDivRef = useRef<HTMLDivElement | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const leafletMapRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const leafletMarkerRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (quotaExceeded || !MAPS_KEY) {
-      setUseOsmFallback(true);
-    }
-  }, [quotaExceeded]);
 
   const reverseLookupPlace = useCallback(async (lat: number, lng: number) => {
     try {
@@ -111,115 +72,26 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
     if (!hasPinnedRef.current && user?.district && UGANDA_DISTRICT_COORDS[user.district]) {
       const target = UGANDA_DISTRICT_COORDS[user.district];
       setCoords(target);
-      setCamera({ center: target, zoom: 13 });
       setPlace(`${user.town ? `${user.town}, ` : ''}${user.district}`);
     }
   }, [user?.district, user?.town, user?.phone]);
 
-  // 1. Initialize Leaflet fallback map once
-  useEffect(() => {
-    if (!useOsmFallback) {
-      if (leafletMapRef.current) {
-        leafletMapRef.current.remove();
-        leafletMapRef.current = null;
-        leafletMarkerRef.current = null;
-      }
-      return;
-    }
-    const L = window.L;
-    if (!L || !leafletDivRef.current || leafletMapRef.current) return;
-
-    const m = L.map(leafletDivRef.current).setView([coords.lat, coords.lng], camera.zoom || 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(m);
-
-    const mk = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(m);
-    mk.on('dragend', () => {
-      hasPinnedRef.current = true;
-      const pos = mk.getLatLng();
-      const next = { lat: Number(pos.lat.toFixed(5)), lng: Number(pos.lng.toFixed(5)) };
-      setCoords(next);
-      setCamera({ center: next, zoom: m.getZoom() });
-      void reverseLookupPlace(next.lat, next.lng);
-    });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    m.on('click', (e: any) => {
-      hasPinnedRef.current = true;
-      const next = { lat: Number(e.latlng.lat.toFixed(5)), lng: Number(e.latlng.lng.toFixed(5)) };
-      mk.setLatLng(next);
-      setCoords(next);
-      void reverseLookupPlace(next.lat, next.lng);
-    });
-    m.on('moveend', () => {
-      const c = m.getCenter();
-      const z = m.getZoom();
-      setCamera((prev) => {
-        if (
-          Math.abs(prev.center.lat - c.lat) < 0.0002 &&
-          Math.abs(prev.center.lng - c.lng) < 0.0002 &&
-          prev.zoom === z
-        ) {
-          return prev;
-        }
-        return { center: { lat: c.lat, lng: c.lng }, zoom: z };
-      });
-    });
-
-    leafletMapRef.current = m;
-    leafletMarkerRef.current = mk;
-    setTimeout(() => m.invalidateSize(), 120);
-
-    return () => {
-      m.remove();
-      leafletMapRef.current = null;
-      leafletMarkerRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [useOsmFallback, reverseLookupPlace]);
-
-  // 2. Sync programmatic camera jumps & marker coordinates in Leaflet cleanly
-  useEffect(() => {
-    if (!useOsmFallback || !leafletMapRef.current) return;
-    leafletMarkerRef.current?.setLatLng([coords.lat, coords.lng]);
-    const m = leafletMapRef.current;
-    const cur = m.getCenter();
-    const curZoom = m.getZoom();
-    const targetZoom = camera.zoom || 13;
-    if (
-      Math.abs(cur.lat - camera.center.lat) > 0.0005 ||
-      Math.abs(cur.lng - camera.center.lng) > 0.0005 ||
-      curZoom !== targetZoom
-    ) {
-      m.setView([camera.center.lat, camera.center.lng], targetZoom);
-    }
-  }, [useOsmFallback, coords.lat, coords.lng, camera.center.lat, camera.center.lng, camera.zoom]);
-
-  const handleCameraChanged = useCallback((ev: MapCameraChangedEvent) => {
-    setCamera(ev.detail);
-  }, []);
-
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
-      setGeoNotice('Geolocation is unavailable in this browser. Pick a district or click the map.');
+      setGeoNotice('Location unavailable. Enter the location or choose a district.');
       return;
     }
     hasPinnedRef.current = true;
-    setGeoNotice('Detecting GPS coordinates...');
+    setGeoNotice('Finding location…');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(5));
         const lng = Number(pos.coords.longitude.toFixed(5));
-        const next = { lat, lng };
-        setCoords(next);
-        setCamera({ center: next, zoom: 15 });
-        setGeoNotice(`Pinned your GPS location (${lat}, ${lng}).`);
+        setCoords({ lat, lng });
+        setGeoNotice('Location added.');
         void reverseLookupPlace(lat, lng);
       },
-      () => {
-        setGeoNotice('Location permission declined. Click anywhere on the map or jump to your district.');
-      },
+      () => setGeoNotice('Location permission denied. Enter the location manually.'),
       { enableHighAccuracy: true, timeout: 10000 }
     );
   };
@@ -231,8 +103,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
     const target = UGANDA_DISTRICT_COORDS[districtName];
     if (target) {
       setCoords(target);
-      setCamera({ center: target, zoom: 13 });
-      setGeoNotice(`Moved map pin to ${districtName} District.`);
+      setGeoNotice(`${districtName} selected.`);
     }
   };
 
@@ -375,152 +246,41 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
           </section>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Step 1: Interactive Location Picker */}
+            {/* Step 1: Location details — no map required */}
             <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-semibold text-[#5B2A86]">Step 1 of 4</span>
-                  <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-[#5B2A86]" />
-                    Pin incident location
-                  </h2>
+                  <h2 className="font-display font-bold text-base text-[#1E1A24]">Incident location</h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleLocateMe}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] border border-[#E4D9F2] text-[#5B2A86] px-3.5 py-2 text-xs font-bold cursor-pointer"
-                  >
-                    <Navigation className="w-3.5 h-3.5" />
-                    Use My GPS Location
-                  </button>
-                  {MAPS_KEY && !quotaExceeded && (
-                    <button
-                      type="button"
-                      onClick={() => setUseOsmFallback((v) => !v)}
-                      className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] hover:bg-[#F3EEF9] text-[#5B2A86] px-3 py-2 text-xs font-semibold cursor-pointer"
-                    >
-                      {useOsmFallback ? 'Use Google Maps' : 'Use OpenStreetMap'}
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={handleLocateMe}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] border border-[#E4D9F2] text-[#5B2A86] px-3.5 py-2 text-xs font-bold cursor-pointer"
+                >
+                  <Navigation className="w-3.5 h-3.5" />
+                  Use GPS
+                </button>
               </div>
-
-              <p className="text-xs text-[#6B6475]">
-                Tap or drag the pin to the incident location.
-              </p>
-
-              <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[340px] sm:h-[380px] relative bg-[#EAE3F4] shadow-sm">
-                {!useOsmFallback && MAPS_KEY && (
-                  <button
-                    type="button"
-                    onClick={handleLocateMe}
-                    title="Center on my GPS location"
-                    aria-label="Center on my GPS location"
-                    className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-xl bg-white/95 backdrop-blur-md hover:bg-white text-[#5B2A86] border border-[#E4D9F2] shadow-md px-3 py-2 text-xs font-bold cursor-pointer transition-colors"
-                  >
-                    <Navigation className="w-3.5 h-3.5" />
-                    Pin My GPS
-                  </button>
-                )}
-
-                {!useOsmFallback && MAPS_KEY ? (
-                  <APIProvider
-                    apiKey={MAPS_KEY}
-                    libraries={['marker']}
-                    region="UG"
-                    onError={() => setUseOsmFallback(true)}
-                  >
-                    <ReportMapLoadWatcher onFail={() => setUseOsmFallback(true)} />
-                    <GoogleMap
-                      mapId="DEMO_MAP_ID"
-                      internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-                      center={camera.center}
-                      zoom={camera.zoom}
-                      onCameraChanged={handleCameraChanged}
-                      gestureHandling="greedy"
-                      mapTypeControl={false}
-                      streetViewControl={false}
-                      fullscreenControl={false}
-                      onClick={(ev) => {
-                        const ll = ev.detail.latLng;
-                        if (ll) {
-                          hasPinnedRef.current = true;
-                          const lat = Number(ll.lat.toFixed(5));
-                          const lng = Number(ll.lng.toFixed(5));
-                          setCoords({ lat, lng });
-                          void reverseLookupPlace(lat, lng);
-                        }
-                      }}
-                      style={{ width: '100%', height: '100%' }}
-                      className="w-full h-full"
-                    >
-                      <AdvancedMarker
-                        position={coords}
-                        draggable={true}
-                        onDragEnd={(ev) => {
-                          const ll = ev.latLng;
-                          if (ll) {
-                            hasPinnedRef.current = true;
-                            const lat = Number(ll.lat().toFixed(5));
-                            const lng = Number(ll.lng().toFixed(5));
-                            setCoords({ lat, lng });
-                            void reverseLookupPlace(lat, lng);
-                          }
-                        }}
-                        title="Selected incident location"
-                      >
-                        <div className="flex flex-col items-center cursor-grab active:cursor-grabbing">
-                          <div className="rounded-full bg-[#5B2A86] text-white p-2.5 border-2 border-white shadow-[0_8px_18px_rgba(91,42,134,0.38)] ring-4 ring-[#5B2A86]/20">
-                            <MapPin className="w-4 h-4" />
-                          </div>
-                          <div className="w-2.5 h-2.5 rotate-45 -mt-1.5 bg-[#5B2A86] border-r-2 border-b-2 border-white" />
-                        </div>
-                      </AdvancedMarker>
-                    </GoogleMap>
-                  </APIProvider>
-                ) : (
-                  <div ref={leafletDivRef} className="w-full h-full z-10" />
-                )}
-              </div>
-
-              {geoNotice && (
-                <div className="text-xs font-medium text-[#5B2A86] bg-[#F3EEF9] px-3 py-2 rounded-xl">
-                  {geoNotice}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                    Village / parish / district
-                  </label>
-                  <input
-                    type="text"
-                    value={place}
-                    onChange={(e) => setPlace(e.target.value)}
-                    required
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                    District
-                  </label>
-                  <select
-                    value=""
-                    onChange={(e) => handleDistrictJump(e.target.value)}
-                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
-                  >
-                    <option value="">Choose district...</option>
-                    {UGANDA_DISTRICTS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+              <input
+                type="text"
+                value={place}
+                onChange={(e) => setPlace(e.target.value)}
+                required
+                placeholder="Village, parish, district"
+                aria-label="Incident location"
+                className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2.5 text-sm outline-none focus:border-[#5B2A86]"
+              />
+              <select
+                value=""
+                onChange={(e) => handleDistrictJump(e.target.value)}
+                aria-label="Choose district"
+                className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2.5 text-sm outline-none focus:border-[#5B2A86]"
+              >
+                <option value="">Choose district</option>
+                {UGANDA_DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
+              </select>
+              {geoNotice && <p className="text-xs font-medium text-[#5B2A86] bg-[#F3EEF9] px-3 py-2 rounded-xl">{geoNotice}</p>}
             </section>
 
             {/* Step 2: Type of Dispute */}
@@ -564,7 +324,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                   onClick={handleVoice}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
                     recording
-                      ? 'bg-[#8A1F11] text-white'
+                      ? 'bg-[#5B2A86] text-white'
                       : 'bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2]'
                   }`}
                 >
@@ -607,7 +367,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
               </label>
 
               {errorMsg && (
-                <div className="text-xs font-semibold text-[#8A1F11] bg-[#FDF1EF] border border-[#8A1F11]/30 p-3 rounded-xl">
+                <div className="text-xs font-semibold text-[#5B2A86] bg-[#FDF1EF] border border-[#5B2A86]/30 p-3 rounded-xl">
                   {errorMsg}
                 </div>
               )}
