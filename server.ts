@@ -709,8 +709,8 @@ async function generateWithGeminiStreaming(params: {
   // Start with a fast Flash model and only fall back when the first model fails
   // before producing output. Never replay partial output or add artificial retry delays.
   const attempts: Array<{ model: string; thinking: boolean }> = [
-    // No thinking pass: start producing the answer immediately for routine legal questions.
-    { model: 'gemini-3.8-flash', thinking: false },
+    // Low thinking is faster than the model's medium default while retaining legal reasoning.
+    { model: 'gemini-3.8-flash', thinking: true },
     { model: 'gemini-3.5-flash-lite', thinking: false },
     { model: 'gemini-4-hydrogen', thinking: true },
   ];
