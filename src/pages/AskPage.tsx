@@ -655,9 +655,9 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     <AppShell currentPath="/ask/" onNavigate={onNavigate}>
       <div className="mx-auto max-w-[820px]">
         {/* Calm Unified Legal Assistant Surface */}
-        <div className="rounded-[28px] bg-white border border-[#E4D9F2]/70 shadow-[0_2px_12px_rgba(30,26,36,0.04)] flex flex-col min-h-[calc(100vh-12rem)] sm:min-h-[620px] overflow-hidden">
+        <div className="rounded-2xl bg-white border border-[#E8E7E3] flex flex-col min-h-[calc(100vh-12rem)] sm:min-h-[620px] overflow-hidden">
           {/* Minimal 2-Zone Header */}
-          <div className="px-5 sm:px-7 py-4 border-b border-[#F3EEF9] flex items-center justify-between gap-3">
+          <div className="px-4 sm:px-6 py-3 border-b border-[#EEEDE9] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h1 className="font-display text-lg sm:text-xl font-bold text-[#1E1A24] truncate">
                 Legal Assistant
@@ -737,7 +737,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
           )}
 
           {/* Conversation Viewport */}
-          <div className="flex-1 px-5 sm:px-7 py-6 space-y-6 overflow-y-auto">
+          <div className="flex-1 px-4 sm:px-6 py-5 space-y-5 overflow-y-auto">
             {messages.length === 0 && !loading && (
               <div className="max-w-xl mx-auto py-6 sm:py-10 space-y-6">
                 <div className="text-center space-y-1.5">
@@ -749,13 +749,13 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {starterSituations.map((s) => (
                     <button
                       key={s.id}
                       type="button"
                       onClick={() => void sendPrompt(s.label, null)}
-                      className="text-left rounded-2xl bg-[#FAF8FD] hover:bg-[#F3EEF9] border border-[#E4D9F2]/60 px-4 py-3.5 transition-colors cursor-pointer"
+                      className="text-left rounded-xl bg-[#FAFAF9] hover:bg-[#F4F1F6] border border-[#ECEAE6] px-3.5 py-3 transition-colors cursor-pointer"
                     >
                       <div className="text-[11px] font-medium text-[#6B6475]">{s.category}</div>
                       <div className="text-xs sm:text-sm font-semibold text-[#1E1A24] mt-0.5">
@@ -962,7 +962,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
               e.preventDefault();
               void sendPrompt(question, selectedFile);
             }}
-            className="px-4 sm:px-7 py-4 border-t border-[#F3EEF9] bg-white space-y-2.5"
+            className="px-4 sm:px-6 py-3 border-t border-[#EEEDE9] bg-white space-y-2.5"
           >
             {selectedFile && (
               <div className="inline-flex items-center gap-2 rounded-xl bg-[#F3EEF9] px-3 py-1.5 text-xs font-semibold text-[#5B2A86]">
@@ -988,7 +988,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
               </div>
             )}
 
-            <div className="flex items-center gap-2 bg-[#FAF8FD] border border-[#E4D9F2]/80 rounded-2xl p-1.5 focus-within:border-[#5B2A86] transition-colors">
+            <div className="flex items-center gap-2 bg-[#FAFAF9] border border-[#E8E7E3] rounded-2xl p-1.5 focus-within:border-[#5B2A86] transition-colors">
               <label
                 htmlFor="askDocUpload"
                 title="Attach PDF or image"
