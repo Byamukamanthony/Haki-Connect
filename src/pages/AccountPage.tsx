@@ -153,7 +153,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       setReferrals(rJson.referrals || []);
       setAssessments(aJson.assessments || []);
     } catch {
-      setDashError('Could not load some dashboard records. Please check your connection and retry.');
+      setDashError('Some records failed to load. Check connection and retry.');
     } finally {
       setDashLoading(false);
     }
@@ -204,22 +204,22 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
       if (code === 'auth/popup-blocked') {
         setAuthError(
-          'Your browser blocked the Google sign-in popup. Allow popups for this site or sign in with Email & Password below.'
+          'Google sign-in popup blocked. Allow popups or use email and password.'
         );
       } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         setAuthError('Google sign-in popup was closed before completing.');
       } else if (code === 'auth/unauthorized-domain') {
         setAuthError(
-          'This domain is not yet authorized in Firebase Auth for Google popups. You can sign in right below with Email & Password or Phone OTP, or add this domain in Firebase Console -> Authentication -> Settings -> Authorized domains.'
+          'This domain is not authorized for Google sign-in. Use email or phone, or add it in Firebase Auth settings.'
         );
       } else if (code === 'auth/operation-not-allowed') {
         setAuthError(
-          'Google Sign-In provider is not enabled yet in Firebase Authentication. Sign in with Email & Password or Phone OTP below.'
+          'Google sign-in is disabled. Use email or phone.'
         );
       } else {
         setAuthError(
           msg.includes('popup')
-            ? 'Sign-in popup was closed or blocked. Please allow popups or sign in with Email.'
+            ? 'Sign-in popup closed. Allow popups or use email.'
             : msg
         );
       }
@@ -550,7 +550,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                 {isSignup ? t.auth.signUpTitle : t.auth.signInTitle}
               </h2>
               <p className="text-xs text-[#6B6475]">
-                Save your legal guidance, referrals, family assessments, and district preferences.
+                Save guidance, referrals and cases.
               </p>
             </div>
           </div>
