@@ -310,7 +310,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
       <div className="mx-auto max-w-[780px] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F2EEF5] text-[#40334B] px-4 py-3 text-xs">
           <span>
-            <strong>Immediate danger?</strong> Call Police <strong>999 / 112</strong> or{' '}
+            <strong>In danger?</strong> Call police <strong>999 / 112</strong> or{' '}
             <strong>Sauti 116</strong> right now.
           </span>
           <a
@@ -382,7 +382,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                   <span className="text-xs font-semibold text-[#5B2A86]">Step 1 of 4</span>
                   <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-[#5B2A86]" />
-                    Pin Where the Problem Happened
+                    Pin incident location
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -407,7 +407,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
               </div>
 
               <p className="text-xs text-[#6B6475]">
-                Tap anywhere on the map or drag the purple pin to the exact village, road, or LC1 area.
+                Tap or drag the pin to the incident location.
               </p>
 
               <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[340px] sm:h-[380px] relative bg-[#EAE3F4] shadow-sm">
@@ -493,7 +493,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                    Village / Parish / District Name
+                    Village / parish / district
                   </label>
                   <input
                     type="text"
@@ -505,14 +505,14 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                    Quick District Jump
+                    District
                   </label>
                   <select
                     value=""
                     onChange={(e) => handleDistrictJump(e.target.value)}
                     className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
                   >
-                    <option value="">Choose Uganda district...</option>
+                    <option value="">Choose district...</option>
                     {UGANDA_DISTRICTS.map((d) => (
                       <option key={d} value={d}>
                         {d}
@@ -529,7 +529,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 <span className="text-xs font-semibold text-[#5B2A86]">Step 2 of 4</span>
                 <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
                   <FileWarning className="w-4 h-4 text-[#5B2A86]" />
-                  Type of Dispute or Complaint
+                  Case type
                 </h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -569,7 +569,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                   }`}
                 >
                   <Mic className="w-3.5 h-3.5" />
-                  {recording ? 'Listening...' : 'Speak instead of typing'}
+                  {recording ? 'Listening...' : 'Speak'}
                 </button>
               </div>
 
@@ -577,13 +577,13 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 rows={4}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Briefly describe the people involved, dates, police station or LC1 village..."
+                placeholder="Describe what happened, when and where..."
                 className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-3 text-sm outline-none focus:border-[#5B2A86]"
               />
 
               <div>
                 <label className="block text-xs font-bold text-[#1E1A24] mb-1">
-                  Phone number for Local Council / Case follow-up
+                  Phone for follow-up
                 </label>
                 <input
                   type="tel"
@@ -602,9 +602,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                   className="mt-0.5 accent-[#5B2A86]"
                 />
                 <span>
-                  I confirm this report is truthful to the best of my knowledge and consent to
-                  HakiConnect storing it under the Data Protection &amp; Privacy Act (Cap. 97) to
-                  route it to the appropriate Local Council or support desk.
+                  I confirm this report is true and consent to HakiConnect storing it under the Data Protection &amp; Privacy Act (Cap. 97) for referral to the relevant Local Council or support desk.
                 </span>
               </label>
 
