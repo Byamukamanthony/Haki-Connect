@@ -153,7 +153,7 @@ function PlaceMarkerIcon({
       <div
         className={`flex items-center gap-1.5 rounded-full border-2 border-white shadow-[0_6px_16px_rgba(30,26,36,0.28)] transition-colors ${
           selected
-            ? 'bg-[#7D3AC1] text-white px-2.5 py-1.5 ring-4 ring-[#5B2A86]/25'
+            ? 'bg-[#5B2A86] text-white px-2.5 py-1.5 ring-4 ring-[#5B2A86]/25'
             : isVerified
               ? 'bg-[#5B2A86] text-white p-2'
               : 'bg-[#1E1A24] text-white p-2'
@@ -168,7 +168,7 @@ function PlaceMarkerIcon({
       </div>
       <div
         className={`w-2 h-2 rotate-45 -mt-1 border-r border-b border-white ${
-          selected ? 'bg-[#7D3AC1]' : isVerified ? 'bg-[#5B2A86]' : 'bg-[#1E1A24]'
+          selected ? 'bg-[#5B2A86]' : isVerified ? 'bg-[#5B2A86]' : 'bg-[#1E1A24]'
         }`}
       />
     </div>
