@@ -201,7 +201,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                     EN · Luganda · Kiswahili
                   </div>
                 </div>
-                <span className="w-9 h-9 rounded-full bg-[#68458A] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <span className="w-9 h-9 rounded-full bg-[#5B2A86] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
                   <ArrowRight className="w-4 h-4" />
                 </span>
               </button>
@@ -226,12 +226,12 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                   onClick={() => onNavigate('/find/')}
                   className="text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#25242A] p-4 sm:p-5 flex flex-col justify-between transition-colors cursor-pointer"
                 >
-                  <span className="text-xs text-[#68458A]">Police &amp; LC</span>
+                  <span className="text-xs text-[#5B2A86]">Police &amp; LC</span>
                   <div className="pt-2">
-                    <div className="font-display text-2xl sm:text-4xl font-extrabold text-[#C9B6E4]">
+                    <div className="font-display text-2xl sm:text-4xl font-extrabold text-[#5B2A86]">
                       999
                     </div>
-                    <div className="text-xs font-semibold text-[#68458A]">Map →</div>
+                    <div className="text-xs font-semibold text-[#5B2A86]">Map →</div>
                   </div>
                 </button>
               </div>
