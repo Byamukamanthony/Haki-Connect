@@ -199,33 +199,29 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 </span>
               </button>
 
-              <div className="grid grid-cols-2 gap-3.5 sm:gap-4 flex-1">
+              <div className="grid grid-cols-2 gap-3 flex-none md:mt-auto">
                 <button
                   type="button"
                   onClick={() => onNavigate('/directory/')}
-                  className="text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#1E1A24] p-4 sm:p-5 flex flex-col justify-between transition-colors cursor-pointer"
+                  className="min-h-[104px] md:min-h-[112px] text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#1E1A24] px-3.5 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                 >
-                  <span className="text-xs text-[#6B6475]">Legal aid</span>
-                  <div className="pt-2">
-                    <div className="font-display text-2xl sm:text-4xl font-extrabold text-[#1E1A24]">
-                      7+
-                    </div>
-                    <div className="text-xs font-semibold text-[#5B2A86]">Lawyers →</div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-[#6B6475]">Legal aid</div>
+                    <div className="text-xs font-semibold text-[#5B2A86] mt-1">Lawyers <span aria-hidden="true">→</span></div>
                   </div>
+                  <div className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1A24] shrink-0">7+</div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onNavigate('/find/')}
-                  className="text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#25242A] p-4 sm:p-5 flex flex-col justify-between transition-colors cursor-pointer"
+                  className="min-h-[104px] md:min-h-[112px] text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#25242A] px-3.5 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                 >
-                  <span className="text-xs text-[#5B2A86]">Police &amp; LC</span>
-                  <div className="pt-2">
-                    <div className="font-display text-2xl sm:text-4xl font-extrabold text-[#5B2A86]">
-                      999
-                    </div>
-                    <div className="text-xs font-semibold text-[#5B2A86]">Map →</div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-[#5B2A86]">Police &amp; LC</div>
+                    <div className="text-xs font-semibold text-[#5B2A86] mt-1">Map <span aria-hidden="true">→</span></div>
                   </div>
+                  <div className="font-display text-3xl sm:text-4xl font-extrabold text-[#5B2A86] shrink-0">999</div>
                 </button>
               </div>
             </div>
