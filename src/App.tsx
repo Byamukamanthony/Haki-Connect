@@ -28,7 +28,7 @@ class ErrorBoundary extends React.Component<
         <div className="min-h-screen bg-[#F3EEF9] flex items-center justify-center p-6">
           <div className="max-w-md w-full rounded-3xl bg-white border border-[#E4D9F2] p-6 text-center space-y-3">
             <h1 className="font-display font-bold text-xl text-[#5B2A86]">
-              HakiConnect Recovered From an Error
+              HakiConnect error
             </h1>
             <p className="text-xs text-[#6B6475]">{this.state.message}</p>
             <button
@@ -123,17 +123,8 @@ export default function App() {
         {quotaExceeded && (
           <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
             <span>
-              Google Maps Platform quota reached. If you are the app owner, visit{' '}
-              <a
-                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline font-semibold text-amber-950 hover:text-amber-800"
-              >
-                maps developer site
-              </a>{' '}
-              for instructions to update your account. OpenStreetMap &amp; verified Ugandan
-              institutions remain available below.
+              Map quota reached. Verified offices remain available.{' '}
+
             </span>
           </div>
         )}
