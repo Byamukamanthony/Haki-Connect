@@ -200,7 +200,7 @@ export default function AppShell({
                       className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#6B6475] hover:text-[#5B2A86] hover:bg-[#FAF8FD] cursor-pointer"
                     >
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>Report an inaccuracy</span>
+                      <span>Report issue</span>
                     </button>
                   </div>
                 </>
@@ -328,7 +328,7 @@ export default function AppShell({
             onClick={() => setShowErrorModal(true)}
             className="text-[#5B2A86] font-semibold hover:underline cursor-pointer"
           >
-            Report inaccuracy
+            Report issue
           </button>
           <a href="tel:999" className="inline-flex items-center gap-1 font-semibold text-[#8A1F11] hover:underline">
             <PhoneCall className="w-3.5 h-3.5" />
@@ -351,7 +351,7 @@ export default function AppShell({
           >
             <div className="flex items-center justify-between pb-2 border-b border-[#F3EEF9]">
               <span className="font-display font-bold text-sm text-[#1E1A24]">
-                More Services
+                More
               </span>
               <button
                 type="button"
@@ -398,7 +398,7 @@ export default function AppShell({
                 className="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#6B6475] hover:text-[#5B2A86] cursor-pointer"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
-                Report an inaccuracy
+                Report issue
               </button>
               <a
                 href="tel:999"
@@ -476,7 +476,7 @@ export default function AppShell({
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display font-bold text-lg text-[#1E1A24] flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5 text-[#5B2A86]" />
-                Report Inaccurate Info
+                Report issue
               </h3>
               <button
                 type="button"
@@ -514,7 +514,7 @@ export default function AppShell({
                   required
                   value={errDesc}
                   onChange={(e) => setErrDesc(e.target.value)}
-                  placeholder="Describe the page, law, office, or issue..."
+                  placeholder="Describe the issue..."
                   className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
                 />
               </div>
