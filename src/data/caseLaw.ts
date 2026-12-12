@@ -47,7 +47,7 @@ export const UGANDA_CASE_LAW: UgandanCaseLaw[] = [
     principle: 'Unreasonable post-committal detention lasting years without trial may violate the rights to a fair and speedy hearing and the presumption of innocence.',
     howToUse: 'Use where a user describes prolonged remand after committal. Establish the dates of arrest, committal, each court appearance, adjournments, and the offence before explaining possible constitutional remedies.',
     limits: 'Do not treat every delay as automatically unconstitutional. The duration, reasons for delay, procedural history, and precise holding must be checked against the full judgment.',
-    url: 'https://ulii.org/en/judgments/UGCC/',
+    url: 'https://ulii.org/en/akn/ug/judgment/ugcc/2025/17/eng@2025-10-10',
     authority: 'Binding',
   },
   {
