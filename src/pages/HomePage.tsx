@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BookOpen,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   FileWarning,
   HeartHandshake,
@@ -35,6 +37,7 @@ function getTimeGreeting(lang: string): string {
 export default function HomePage({ onNavigate }: HomePageProps) {
   const { user, language, t } = useApp();
   const [showAllSituations, setShowAllSituations] = useState(false);
+  const [activeScenarioIndex, setActiveScenarioIndex] = useState(0);
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     try {
       return !sessionStorage.getItem('hakiWelcomed');
@@ -83,6 +86,17 @@ export default function HomePage({ onNavigate }: HomePageProps) {
   const firstName = user ? (user.fullName || user.username).split(' ')[0] : '';
   const greeting = getTimeGreeting(language);
   const visibleSituations = showAllSituations ? t.situations : t.situations.slice(0, 4);
+  const featuredScenarios = [
+    { id: 'family_arrested', title: 'Arrest & Bail', eyebrow: 'URGENT LEGAL GUIDE', description: 'What to do after an arrest, how police bond works and how to apply for court bail.', detail: 'Know the 48-hour rule and the difference between police bond and court bail.', action: 'A family member has been arrested.' },
+    { id: 'land_dispute', title: 'Land Disputes', eyebrow: 'PROPERTY & LAND', description: 'Get guidance on boundary conflicts, ownership claims, evictions and land documents.', detail: 'Understand your options before signing, paying or leaving land.', action: 'I need help with a land dispute.' },
+    { id: 'domestic_violence', title: 'Domestic Violence', eyebrow: 'SAFETY & PROTECTION', description: 'Learn about protection, reporting abuse and finding legal or community support.', detail: 'Your safety comes first. Find practical steps and support.', action: 'I am experiencing domestic violence.' },
+    { id: 'child_protection', title: 'Child Protection', eyebrow: 'CHILDREN & FAMILY', description: 'Know where to seek help when a child is unsafe, neglected or exploited.', detail: 'Understand reporting options and ways to protect a child.', action: 'My child needs legal protection.' },
+    { id: 'court_procedures', title: 'Court Procedures', eyebrow: 'GOING TO COURT', description: 'Get a clearer idea of court processes, documents, hearings and what to expect.', detail: 'Prepare for the next step and understand the process.', action: 'I need information about court procedures.' },
+  ].map((scenario) => ({
+    ...scenario,
+    label: t.situations.find((item) => item.id === scenario.id)?.label ?? scenario.action,
+  }));
+  const activeScenario = featuredScenarios[activeScenarioIndex];
 
   return (
     <>
@@ -130,63 +144,34 @@ export default function HomePage({ onNavigate }: HomePageProps) {
 
           {/* 2. Signature Bento Grid — Law-First Visual + 50% Fewer Words */}
           <section className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-            {/* Arrest & Bail — featured legal guidance card */}
-            <div className="md:col-span-6 relative isolate overflow-hidden rounded-[26px] border border-[#5B2A86]/30 bg-gradient-to-br from-[#32164B] via-[#5B2A86] to-[#76509B] p-5 text-white shadow-[0_16px_40px_rgba(69,30,104,0.22)] sm:p-6 flex min-h-[300px] flex-col">
+
+            {/* Featured legal help carousel */}
+            <div className="md:col-span-6 relative isolate overflow-hidden rounded-[26px] border border-[#5B2A86]/25 bg-gradient-to-br from-[#32164B] via-[#5B2A86] to-[#76509B] p-5 text-white shadow-[0_16px_40px_rgba(69,30,104,0.18)] sm:p-6 flex min-h-[300px] flex-col">
               <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-16 h-56 w-56 rounded-full border border-white/10" />
-              <div aria-hidden="true" className="pointer-events-none absolute -right-2 top-0 h-40 w-40 rounded-full bg-white/10 blur-3xl" />
-
               <div className="relative flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F2EAF8]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#D9B8F2]" />
-                  Urgent legal guide
-                </span>
-                <span className="rounded-lg border border-white/20 bg-black/10 px-2.5 py-1.5 text-[11px] font-semibold text-white/90">
-                  UGANDA
-                </span>
+                <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F2EAF8]">{activeScenario.eyebrow}</span>
+                <span className="text-[11px] font-semibold text-white/75">UGANDA</span>
               </div>
-
-              <div className="relative mt-6 grid grid-cols-[1fr_auto] items-center gap-3">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E5D4F2]">Know your rights</p>
-                  <h2 className="mt-1 font-display text-[28px] font-extrabold leading-[1.05] tracking-tight sm:text-[34px]">
-                    Arrest <span className="text-[#E4C9F8]">&amp;</span> Bail
-                  </h2>
-                  <p className="mt-2 max-w-[250px] text-xs leading-relaxed text-white/80 sm:text-sm">
-                    Clear steps for an arrest, police bond and applying for court bail.
-                  </p>
-                </div>
-                <div className="flex h-[88px] w-[88px] flex-col items-center justify-center rounded-2xl border border-white/20 bg-white/10 shadow-inner sm:h-[100px] sm:w-[100px]">
-                  <span className="font-display text-[34px] font-extrabold leading-none tracking-tight sm:text-[40px]">48</span>
-                  <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#F0E4F8]">Hours</span>
+              <div className="relative mt-6 flex-1">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5D4F2]">Legal help for real-life situations</p>
+                <h2 className="mt-1 font-display text-[28px] font-extrabold leading-tight tracking-tight sm:text-[34px]">{activeScenario.title}</h2>
+                <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/85">{activeScenario.description}</p>
+                <div className="mt-4 rounded-xl border border-white/15 bg-white/10 px-3.5 py-3">
+                  <p className="text-xs leading-relaxed text-white/90">{activeScenario.detail}</p>
+                  {activeScenario.id === 'family_arrested' && <p className="mt-2 text-[11px] font-semibold text-[#F0E4F8]">Constitution · Article 23(4) · 48-hour rule</p>}
                 </div>
               </div>
-
-              <div className="relative mt-5 grid grid-cols-2 gap-2">
-                <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E5D4F2]">At the police station</div>
-                  <div className="mt-1 text-sm font-bold">Police bond</div>
-                  <div className="mt-0.5 text-[11px] text-white/75">Free of charge</div>
+              <div className="relative mt-5 flex items-center justify-between gap-2 border-t border-white/20 pt-4">
+                <div className="flex items-center gap-1.5" aria-label={'Slide ' + (activeScenarioIndex + 1) + ' of ' + featuredScenarios.length}>
+                  {featuredScenarios.map((scenario, index) => (
+                    <button key={scenario.id} type="button" aria-label={'Show ' + scenario.title} aria-current={index === activeScenarioIndex ? 'true' : undefined} onClick={() => setActiveScenarioIndex(index)} className={'h-1.5 rounded-full transition-all ' + (index === activeScenarioIndex ? 'w-6 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/75')} />
+                  ))}
                 </div>
-                <div className="rounded-xl border border-white/15 bg-white/10 p-3 backdrop-blur-sm">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#E5D4F2]">Before a court</div>
-                  <div className="mt-1 text-sm font-bold">Court bail</div>
-                  <div className="mt-0.5 text-[11px] text-white/75">Granted by a judicial officer</div>
+                <div className="flex items-center gap-2">
+                  <button type="button" aria-label="Previous legal topic" onClick={() => setActiveScenarioIndex((index) => (index - 1 + featuredScenarios.length) % featuredScenarios.length)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white transition hover:bg-white/20"><ChevronLeft className="h-4 w-4" /></button>
+                  <button type="button" aria-label="Next legal topic" onClick={() => setActiveScenarioIndex((index) => (index + 1) % featuredScenarios.length)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white transition hover:bg-white/20"><ChevronRight className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => launchSituation(activeScenario.id, activeScenario.label)} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#4B236C] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-[#F4ECFA] focus:outline-none focus:ring-2 focus:ring-white/70">View guide <span aria-hidden="true">→</span></button>
                 </div>
-              </div>
-
-              <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/20 pt-4">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white">Constitution · Article 23(4)</div>
-                  <div className="mt-0.5 text-[10px] text-white/65">Right to be brought before court within 48 hours</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => launchSituation('family_arrested', 'A family member has been arrested.')}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#4B236C] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-[#F4ECFA] focus:outline-none focus:ring-2 focus:ring-white/70"
-                >
-                  View guide
-                  <span aria-hidden="true">→</span>
-                </button>
               </div>
             </div>
 
