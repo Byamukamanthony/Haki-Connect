@@ -166,7 +166,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold mb-1">Number of Dependent Children</label>
+                <label className="block text-xs font-bold mb-1">Dependent children</label>
                 <input
                   type="number"
                   min={0}
@@ -186,7 +186,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
               </div>
               <div>
                 <label className="block text-xs font-bold mb-1">
-                  Children Age Ranges (Optional)
+                  Children's ages (optional)
                 </label>
                 <input
                   type="text"
@@ -204,15 +204,15 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 {[
-                  { key: 'primaryEarnerUnavailable', label: 'Primary earner arrested or unavailable' },
-                  { key: 'lostPrimaryIncome', label: 'Household lost primary source of income' },
-                  { key: 'immediateFoodNeeds', label: 'Immediate food & nutrition shortfall' },
-                  { key: 'housingInsecurity', label: 'Rent / housing insecurity or eviction risk' },
-                  { key: 'schoolFeesNeeds', label: 'School fees & children education needs' },
-                  { key: 'medicalNeeds', label: 'Urgent medical care needed (Optional)' },
-                  { key: 'disabilitySupportNeeds', label: 'Disability support needs (Optional)' },
-                  { key: 'urgentSafetyConcerns', label: 'Urgent safety / domestic violence concern (Optional)' },
-                  { key: 'hasCommunitySupport', label: 'Currently have extended family/LC support' },
+                  { key: 'primaryEarnerUnavailable', label: 'Main earner unavailable' },
+                  { key: 'lostPrimaryIncome', label: 'Income lost' },
+                  { key: 'immediateFoodNeeds', label: 'Food shortage' },
+                  { key: 'housingInsecurity', label: 'Housing risk' },
+                  { key: 'schoolFeesNeeds', label: 'School fees' },
+                  { key: 'medicalNeeds', label: 'Medical care (optional)' },
+                  { key: 'disabilitySupportNeeds', label: 'Disability support (optional)' },
+                  { key: 'urgentSafetyConcerns', label: 'Safety concern (optional)' },
+                  { key: 'hasCommunitySupport', label: 'Family / LC support available' },
                 ].map((item) => {
                   const k = item.key as keyof FamilyAssessmentInput;
                   return (
@@ -282,7 +282,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
 
             {!result ? (
               <p className="text-xs text-[#6B6475]">
-                Complete the assessment to find local support.
+                Complete to find support.
               </p>
             ) : (
               <div className="space-y-3">
