@@ -215,7 +215,7 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
         detail: 'Aligns with the Children Act Cap. 62 to avoid detaining children for inability to raise cash.',
       },
       {
-        section: 'Paragraph 26 — 30-Day Bail Cash Refund',
+        section: 'Paragraph 26 — 30-Day Bail Refund Requisition Deadline',
         plainEnglish: 'After the case is disposed of, the court must submit the bail-refund requisition within 30 days after receiving the claimant’s application; actual payment follows the required checks.',
         detail: 'Paragraph 26(7) requires the court to send the refund requisition to the Secretary to the Judiciary as soon as possible and no later than 30 days after receiving the claimant’s application. Payment is processed after verification; the Directions do not promise that the money itself will reach the claimant within 30 days. Retain the official Government General Receipt and the original bail bond form.',
       },
@@ -382,9 +382,8 @@ export const LEGAL_LIBRARY: LegalResourceTopic[] = [
     title: 'Employment Act (Cap. 226) — Including 2026 Amendments',
     shortTitle: 'Employment Act (Cap. 226)',
     actCitation: 'Employment Act, Cap. 226 (as amended by Act 10 of 2026)',
-    lastVerified: '2026-04-01',
-    amendmentStatus: 'Includes Employment (Amendment) Act 10 of 2026',
-    pdfPath: '/assets/aistudio/THE_EMPLOYMENT_ACT_d1cc6c37.pdf',
+    lastVerified: '2026-12-12',
+    amendmentStatus: 'Includes Employment (Amendment) Act 10 of 2026, commenced 5 June 2026',
     officialUrl: 'https://ulii.org/en/akn/ug/act/2006/6/eng@2026-06-05',
     summary:
       'Establishes workplace rights across Uganda: fair disciplinary hearings before dismissal, protection against sexual harassment & intimidation, overtime pay, casual worker conversion, and paid maternity/paternity leave.',
@@ -507,8 +506,8 @@ export const POLICE_BOND_VS_COURT_BAIL = {
   courtBail: {
     title: 'Court Bail',
     whereGranted: 'In open court by a Magistrate or High Court Judge.',
-    whenUsed: 'After formal charges are read in court and the accused has pleaded not guilty (or pending committal/trial).',
-    cost: 'Court may grant non-cash bail OR require a refundable cash security deposit paid ONLY to official court/bank accounts with a General Receipt (refunded within 30 days after case closes under Bail Guidelines Para 26).',
+    whenUsed: 'After a person has been charged. An accused person may apply at any time after charge, subject to the court’s jurisdiction and the stage of the proceedings.',
+    cost: 'The court may grant non-cash bail or require a refundable cash security deposit. Pay only through the official court assessment and payment process and retain the Government receipt. Under paragraph 26(7) of the 2022 Bail Practice Directions, the court must submit the refund requisition within 30 days after receiving the claimant’s application; actual payment follows verification.',
     requirements: 'Formal application, National ID & LC1 Chairperson introduction letter of applicant, and substantial sureties with National IDs & LC1 letters (plus exceptional circumstances if High Court-only offence).',
     legalBasis: 'Constitution Art. 23(6), Bail Guidelines 2022 (LN 8 of 2022), Magistrates Courts Act S.75–77, Trial on Indictments Act S.14–16.',
   },
