@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated HakiConnect user account, residence context, language preference, and server-managed role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fullName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "phoneVerified": { "type": "boolean" },
+        "district": { "type": "string", "maxLength": 80 },
+        "town": { "type": "string", "maxLength": 80 },
+        "village": { "type": "string", "maxLength": 80 },
+        "preferredLanguage": { "type": "string", "enum": ["English", "Luganda", "Kiswahili", "Runyankole", "Acholi", "Lusoga"] },
+        "role": { "type": "string", "enum": ["general_user", "lawyer", "law_firm", "legal_aid_org", "admin", "community_provider"] },
+        "authProvider": { "type": "string", "enum": ["google", "email", "phone"] },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["uid", "username", "preferredLanguage", "role", "createdAt", "updatedAt"]
+    },
+    "SavedGuidance": {
+      "title": "SavedGuidance",
+      "description": "Legal explanations, arrest/bail checklists, and statutory references saved by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "topicKey": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 12000 },
+        "language": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "title", "summary", "language", "createdAt"]
+    },
+    "SavedProvider": {
+      "title": "SavedProvider",
+      "description": "Legal assistance providers bookmarked by a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "providerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "district": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "providerId", "providerName", "createdAt"]
+    },
+    "FamilyAssessment": {
+      "title": "FamilyAssessment",
+      "description": "Private family needs assessment and identified statutory/community support pathways.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dependentChildren": { "type": "number" },
+        "childrenAgeRanges": { "type": "string", "maxLength": 200 },
+        "primaryEarnerUnavailable": { "type": "boolean" },
+        "lostPrimaryIncome": { "type": "boolean" },
+        "district": { "type": "string", "maxLength": 80 },
+        "urgentNeedsSummary": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "dependentChildren", "primaryEarnerUnavailable", "lostPrimaryIncome", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Saved legal AI chat transcript for resuming later.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "language": { "type": "string", "maxLength": 40 },
+        "messageCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "title", "language", "updatedAt"]
+    },
+    "CaseRecord": {
+      "title": "CaseRecord",
+      "description": "Dispute report submitted to Local Council or Police.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseNumber": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "disputeType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "place": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "councilLevel": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "caseNumber", "disputeType", "place", "status", "createdAt"]
+    },
+    "ReferralRequest": {
+      "title": "ReferralRequest",
+      "description": "User referral or legal consultation request to a provider.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "specialty": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Submitted", "Acknowledged", "Consultation Scheduled", "Completed", "Declined"] },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "providerId", "providerName", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "User notification for follow-up actions, referral updates, and verification alerts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 1000 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "title", "body", "read", "createdAt"]
+    },
+    "LegalProvider": {
+      "title": "LegalProvider",
+      "description": "Public directory listing for a lawyer, law firm, or legal aid organization. Verification status is admin-controlled.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "providerType": { "type": "string", "enum": ["lawyer", "law_firm", "legal_aid_org"] },
+        "district": { "type": "string", "maxLength": 80 },
+        "town": { "type": "string", "maxLength": 80 },
+        "offersLegalAid": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["Pending verification", "Under review", "Verified", "Rejected", "Expired or renewal required"] },
+        "updatedAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "name", "providerType", "district", "offersLegalAid", "verificationStatus", "updatedAt"]
+    },
+    "ErrorReport": {
+      "title": "ErrorReport",
+      "description": "User-submitted report flagging inaccurate legal content, broken maps, or wrong office details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Open", "Reviewing", "Resolved"] },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["id", "userId", "targetType", "description", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User account and preferences document, strictly isolated to owner and admin."
+    },
+    "/users/{userId}/savedGuidance/{guidanceId}": {
+      "schema": { "$ref": "#/entities/SavedGuidance" },
+      "description": "Legal explanations saved by the user."
+    },
+    "/users/{userId}/savedProviders/{providerId}": {
+      "schema": { "$ref": "#/entities/SavedProvider" },
+      "description": "Bookmarked legal assistance providers."
+    },
+    "/users/{userId}/familyAssessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/FamilyAssessment" },
+      "description": "Sensitive family needs assessments strictly isolated to owner and admin."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Saved legal AI conversations."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Follow-up reminders and referral notifications."
+    },
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/CaseRecord" },
+      "description": "Reported LC/Police cases accessible only to owner and admin."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/ReferralRequest" },
+      "description": "Legal consultation referral requests."
+    },
+    "/providers/{providerId}": {
+      "schema": { "$ref": "#/entities/LegalProvider" },
+      "description": "Public legal assistance directory listings (admin controls verificationStatus)."
+    },
+    "/errorReports/{reportId}": {
+      "schema": { "$ref": "#/entities/ErrorReport" },
+      "description": "Inaccuracy and bug reports submitted by users."
+    }
+  }
+}

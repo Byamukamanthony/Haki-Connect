@@ -1,0 +1,305 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'anthonybyamukama111@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'username', 'preferredLanguage', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'fullName', 'email', 'phone', 'phoneVerified',
+          'district', 'town', 'village', 'preferredLanguage', 'role',
+          'authProvider', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 80 &&
+        (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 120)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        (!('phoneVerified' in data) || data.phoneVerified is bool) &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 80)) &&
+        (!('town' in data) || (data.town is string && data.town.size() <= 80)) &&
+        (!('village' in data) || (data.village is string && data.village.size() <= 80)) &&
+        data.preferredLanguage in ['English', 'Luganda', 'Kiswahili', 'Runyankole', 'Acholi', 'Lusoga'] &&
+        data.role in ['general_user', 'lawyer', 'law_firm', 'legal_aid_org', 'admin', 'community_provider'] &&
+        (!('authProvider' in data) || data.authProvider in ['google', 'email', 'phone']) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidSavedGuidance(data, userId, guidanceId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'summary', 'language', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'topicKey', 'summary', 'language', 'createdAt']) &&
+        isValidId(data.id) && data.id == guidanceId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('topicKey' in data) || (data.topicKey is string && data.topicKey.size() <= 80)) &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 12000 &&
+        data.language is string && data.language.size() >= 1 && data.language.size() <= 40 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidSavedProvider(data, userId, providerId) {
+      return data.keys().hasAll(['id', 'userId', 'providerId', 'providerName', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'providerId', 'providerName', 'district', 'createdAt']) &&
+        isValidId(data.id) && data.id == providerId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.providerId is string && data.providerId.size() >= 1 && data.providerId.size() <= 128 &&
+        data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 160 &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 80)) &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidFamilyAssessment(data, userId, assessmentId) {
+      return data.keys().hasAll(['id', 'userId', 'dependentChildren', 'primaryEarnerUnavailable', 'lostPrimaryIncome', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'dependentChildren', 'childrenAgeRanges',
+          'primaryEarnerUnavailable', 'lostPrimaryIncome', 'district',
+          'urgentNeedsSummary', 'createdAt'
+        ]) &&
+        isValidId(data.id) && data.id == assessmentId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.dependentChildren is number && data.dependentChildren >= 0 && data.dependentChildren <= 50 &&
+        (!('childrenAgeRanges' in data) || (data.childrenAgeRanges is string && data.childrenAgeRanges.size() <= 200)) &&
+        data.primaryEarnerUnavailable is bool &&
+        data.lostPrimaryIncome is bool &&
+        (!('district' in data) || (data.district is string && data.district.size() <= 80)) &&
+        (!('urgentNeedsSummary' in data) || (data.urgentNeedsSummary is string && data.urgentNeedsSummary.size() <= 2000)) &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidConversation(data, userId, conversationId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'language', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'language', 'messageCount', 'updatedAt']) &&
+        isValidId(data.id) && data.id == conversationId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.language is string && data.language.size() <= 40 &&
+        (!('messageCount' in data) || (data.messageCount is number && data.messageCount >= 0 && data.messageCount <= 500)) &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidNotification(data, userId, notificationId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'body', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'body', 'read', 'createdAt']) &&
+        isValidId(data.id) && data.id == notificationId &&
+        isValidId(data.userId) && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.read is bool &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidCaseRecord(data, caseId) {
+      return data.keys().hasAll(['id', 'userId', 'caseNumber', 'disputeType', 'place', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'caseNumber', 'disputeType', 'place', 'councilLevel', 'status', 'createdAt']) &&
+        isValidId(data.id) && data.id == caseId &&
+        isValidId(data.userId) &&
+        data.caseNumber is string && data.caseNumber.size() >= 3 && data.caseNumber.size() <= 40 &&
+        data.disputeType is string && data.disputeType.size() >= 1 && data.disputeType.size() <= 80 &&
+        data.place is string && data.place.size() >= 1 && data.place.size() <= 200 &&
+        (!('councilLevel' in data) || (data.councilLevel is string && data.councilLevel.size() <= 40)) &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 80 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidReferral(data, referralId) {
+      return data.keys().hasAll(['id', 'userId', 'providerId', 'providerName', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'providerId', 'providerName', 'specialty', 'summary', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) && data.id == referralId &&
+        isValidId(data.userId) &&
+        isValidId(data.providerId) &&
+        data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 160 &&
+        (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 80)) &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 2000)) &&
+        data.status in ['Submitted', 'Acknowledged', 'Consultation Scheduled', 'Completed', 'Declined'] &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidProvider(data, providerId) {
+      return data.keys().hasAll(['id', 'name', 'providerType', 'district', 'offersLegalAid', 'verificationStatus', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUserId', 'name', 'providerType', 'district', 'town', 'offersLegalAid', 'verificationStatus', 'updatedAt']) &&
+        isValidId(data.id) && data.id == providerId &&
+        (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId.size() <= 128)) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 160 &&
+        data.providerType in ['lawyer', 'law_firm', 'legal_aid_org'] &&
+        data.district is string && data.district.size() <= 80 &&
+        (!('town' in data) || (data.town is string && data.town.size() <= 80)) &&
+        data.offersLegalAid is bool &&
+        data.verificationStatus in ['Pending verification', 'Under review', 'Verified', 'Rejected', 'Expired or renewal required'] &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidErrorReport(data, reportId) {
+      return data.keys().hasAll(['id', 'userId', 'targetType', 'description', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'targetType', 'description', 'status', 'createdAt']) &&
+        isValidId(data.id) && data.id == reportId &&
+        isValidId(data.userId) &&
+        data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 60 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 2000 &&
+        data.status in ['Open', 'Reviewing', 'Resolved'] &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // User profile & private subcollections
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming(), userId) && (
+        incoming().role == 'general_user' || isAdmin()
+      );
+      allow update: if isValidId(userId) && isValidUserProfile(incoming(), userId) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'fullName', 'phone', 'district', 'town', 'village', 'preferredLanguage', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /savedGuidance/{guidanceId} {
+        allow get: if isValidId(userId) && isValidId(guidanceId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(guidanceId) && isOwner(userId) && isValidSavedGuidance(incoming(), userId, guidanceId);
+        allow delete: if isValidId(userId) && isValidId(guidanceId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /savedProviders/{providerId} {
+        allow get: if isValidId(userId) && isValidId(providerId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(providerId) && isOwner(userId) && isValidSavedProvider(incoming(), userId, providerId);
+        allow delete: if isValidId(userId) && isValidId(providerId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /familyAssessments/{assessmentId} {
+        allow get: if isValidId(userId) && isValidId(assessmentId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(assessmentId) && isOwner(userId) && isValidFamilyAssessment(incoming(), userId, assessmentId);
+        allow update: if isValidId(userId) && isValidId(assessmentId) && isOwner(userId) && isValidFamilyAssessment(incoming(), userId, assessmentId) && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(userId) && isValidId(assessmentId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create, update: if isValidId(userId) && isValidId(conversationId) && isOwner(userId) && isValidConversation(incoming(), userId, conversationId);
+        allow delete: if isValidId(userId) && isValidId(conversationId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin()) && isValidNotification(incoming(), userId, notificationId);
+        allow update: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin()) && isValidNotification(incoming(), userId, notificationId) && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Reported Cases (owner & admin only)
+    match /cases/{caseId} {
+      allow get: if isValidId(caseId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(caseId) && isSignedIn() && isValidCaseRecord(incoming(), caseId) && incoming().userId == request.auth.uid;
+      allow update: if isValidId(caseId) && isAdmin() && isValidCaseRecord(incoming(), caseId);
+      allow delete: if isValidId(caseId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    // Referrals (owner & admin)
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(referralId) && isSignedIn() && isValidReferral(incoming(), referralId) && incoming().userId == request.auth.uid && incoming().status == 'Submitted';
+      allow update: if isValidId(referralId) && isValidReferral(incoming(), referralId) && (
+        isAdmin() || (
+          isOwner(existing().userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(referralId) && (isOwner(existing().userId) || isAdmin());
+    }
+
+    // Legal providers directory (public read, admin-gated verificationStatus)
+    match /providers/{providerId} {
+      allow get: if isValidId(providerId);
+      allow list: if true;
+      allow create: if isValidId(providerId) && isSignedIn() && isValidProvider(incoming(), providerId) && (
+        isAdmin() || (
+          incoming().ownerUserId == request.auth.uid &&
+          incoming().verificationStatus == 'Pending verification'
+        )
+      );
+      allow update: if isValidId(providerId) && isValidProvider(incoming(), providerId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ownerUserId == request.auth.uid &&
+          incoming().ownerUserId == existing().ownerUserId &&
+          incoming().verificationStatus == existing().verificationStatus &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'district', 'town', 'offersLegalAid', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(providerId) && isAdmin();
+    }
+
+    // Legal error / feedback reports
+    match /errorReports/{reportId} {
+      allow get: if isValidId(reportId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reportId) && isSignedIn() && isValidErrorReport(incoming(), reportId) && incoming().userId == request.auth.uid && incoming().status == 'Open';
+      allow update: if isValidId(reportId) && isAdmin() && isValidErrorReport(incoming(), reportId);
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+  }
+}

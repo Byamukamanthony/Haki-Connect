@@ -1,0 +1,561 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  Building2,
+  CheckCircle2,
+  Clock,
+  Globe,
+  Mail,
+  MapPin,
+  Phone,
+  Search,
+  Send,
+  ShieldAlert,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import AppShell from '../components/AppShell';
+import { useApp } from '../context/AppContext';
+import { LEGAL_SPECIALTIES, UGANDA_DISTRICTS } from '../data/legalCorpus';
+import { syncReferralToFirestore } from '../firebase';
+import type { LegalProvider, ReferralRequest, VerificationStatus } from '../types';
+
+interface DirectoryPageProps {
+  onNavigate: (path: string) => void;
+}
+
+function StatusLabel({ status }: { status: VerificationStatus }) {
+  if (status === 'Verified') {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#2E7D4F] whitespace-nowrap">
+        <CheckCircle2 className="w-3.5 h-3.5" />
+        Verified
+      </span>
+    );
+  }
+  if (status === 'Under review') {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#5B2A86] whitespace-nowrap">
+        <Clock className="w-3.5 h-3.5" />
+        Under review
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#8A5A00] whitespace-nowrap">
+      <ShieldAlert className="w-3.5 h-3.5" />
+      {status}
+    </span>
+  );
+}
+
+export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
+  const { user, t } = useApp();
+  const [providers, setProviders] = useState<LegalProvider[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState('');
+  const [district, setDistrict] = useState('all');
+  const [specialty, setSpecialty] = useState('all');
+  const [legalAidOnly, setLegalAidOnly] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+
+  const [selectedProfile, setSelectedProfile] = useState<LegalProvider | null>(null);
+  const [referralTarget, setReferralTarget] = useState<LegalProvider | null>(null);
+  const [refSummary, setRefSummary] = useState('');
+  const [refSpecialty, setRefSpecialty] = useState('Criminal law');
+  const [refPhone, setRefPhone] = useState('');
+  const [refSending, setRefSending] = useState(false);
+  const [createdReferral, setCreatedReferral] = useState<ReferralRequest | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const loadProviders = async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (q.trim()) params.set('q', q.trim());
+      if (district !== 'all') params.set('district', district);
+      if (specialty !== 'all') params.set('specialty', specialty);
+      if (legalAidOnly) params.set('legalAid', 'true');
+      if (verifiedOnly) params.set('verifiedOnly', 'true');
+      const res = await fetch(`/api/providers?${params.toString()}`);
+      const data = (await res.json()) as { providers: LegalProvider[] };
+      setProviders(data.providers || []);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadProviders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [district, specialty, legalAidOnly, verifiedOnly]);
+
+  useEffect(() => {
+    if (!user) {
+      setSavedIds(new Set());
+      return;
+    }
+    setRefPhone((prev) => prev || user.phone || '');
+    fetch('/api/saved')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { savedProviders?: Array<{ providerId: string }> } | null) => {
+        if (d?.savedProviders) {
+          setSavedIds(new Set(d.savedProviders.map((s) => s.providerId)));
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const toggleSave = async (prov: LegalProvider) => {
+    if (!user) {
+      onNavigate('/account/login/');
+      return;
+    }
+    if (savedIds.has(prov.id)) {
+      await fetch(`/api/saved/providers/${encodeURIComponent(prov.id)}`, { method: 'DELETE' });
+      setSavedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(prov.id);
+        return next;
+      });
+    } else {
+      await fetch('/api/saved/providers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ providerId: prov.id }),
+      });
+      setSavedIds((prev) => new Set(prev).add(prov.id));
+    }
+  };
+
+  const openReferralModal = (prov: LegalProvider) => {
+    if (!user) {
+      onNavigate('/account/login/');
+      return;
+    }
+    setReferralTarget(prov);
+    setRefSpecialty(prov.specialties[0] || 'Criminal law');
+    setRefPhone(user.phone || '');
+    setCreatedReferral(null);
+    setErrorMsg('');
+  };
+
+  const submitReferral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!referralTarget) return;
+    setErrorMsg('');
+    setRefSending(true);
+    try {
+      const res = await fetch('/api/referrals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          providerId: referralTarget.id,
+          specialty: refSpecialty,
+          summary: refSummary,
+          contactPhone: refPhone,
+          district: user?.district || referralTarget.district,
+        }),
+      });
+      const data = (await res.json()) as { referral?: ReferralRequest; error?: string };
+      if (!res.ok || !data.referral) {
+        setErrorMsg(data.error || 'Could not submit referral request.');
+        return;
+      }
+      setCreatedReferral(data.referral);
+      setRefSummary('');
+      await syncReferralToFirestore(data.referral).catch(() => {});
+    } catch {
+      setErrorMsg('Network error submitting referral.');
+    } finally {
+      setRefSending(false);
+    }
+  };
+
+  return (
+    <AppShell currentPath="/directory/" onNavigate={onNavigate}>
+      <div className="space-y-6">
+        {/* Clean Header + Search Strip */}
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1A24]">
+                {t.directoryTitle}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#6B6475] mt-1">{t.directorySub}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/portal/')}
+              className="rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+            >
+              Register Firm / Advocate
+            </button>
+          </div>
+
+          <div className="rounded-[24px] bg-white p-4 sm:p-5 shadow-[0_1px_4px_rgba(30,26,36,0.04)] space-y-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void loadProviders();
+              }}
+              className="grid grid-cols-1 md:grid-cols-[1fr_170px_190px_auto] gap-2.5"
+            >
+              <div className="flex items-center gap-2 rounded-xl bg-[#FAF8FD] px-3.5 py-2.5">
+                <Search className="w-4 h-4 text-[#5B2A86]" />
+                <input
+                  type="text"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder={t.searchPlaceholder}
+                  className="w-full bg-transparent outline-none text-sm"
+                />
+              </div>
+
+              <select
+                value={district}
+                onChange={(e) => setDistrict(e.target.value)}
+                aria-label="Filter by District"
+                className="rounded-xl bg-[#FAF8FD] px-3 py-2.5 text-sm outline-none"
+              >
+                <option value="all">{t.filterDistrict}</option>
+                {UGANDA_DISTRICTS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={specialty}
+                onChange={(e) => setSpecialty(e.target.value)}
+                aria-label="Filter by Specialty"
+                className="rounded-xl bg-[#FAF8FD] px-3 py-2.5 text-sm outline-none"
+              >
+                <option value="all">{t.filterSpecialty}</option>
+                {LEGAL_SPECIALTIES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="submit"
+                className="rounded-xl bg-[#1E1A24] hover:bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer transition-colors"
+              >
+                Search
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#6B6475] pt-1">
+              <label className="inline-flex items-center gap-2 font-semibold text-[#1E1A24] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={legalAidOnly}
+                  onChange={(e) => setLegalAidOnly(e.target.checked)}
+                  className="accent-[#5B2A86]"
+                />
+                {t.filterLegalAidOnly}
+              </label>
+              <label className="inline-flex items-center gap-2 font-semibold text-[#1E1A24] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={verifiedOnly}
+                  onChange={(e) => setVerifiedOnly(e.target.checked)}
+                  className="accent-[#5B2A86]"
+                />
+                {t.filterVerifiedOnly}
+              </label>
+              <span className="ml-auto">{providers.length} available</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Clean Uncluttered Directory Cards */}
+        {loading ? (
+          <div className="rounded-2xl bg-white p-8 text-center text-sm text-[#6B6475]">
+            Loading providers...
+          </div>
+        ) : providers.length === 0 ? (
+          <div className="rounded-2xl bg-white p-8 text-center space-y-2">
+            <p className="text-sm font-semibold text-[#1E1A24]">
+              No providers matched those filters yet.
+            </p>
+            <p className="text-xs text-[#6B6475]">
+              Call LASPNET toll-free on{' '}
+              <a href="tel:0800100155" className="font-bold text-[#5B2A86] underline">
+                0800 100 155
+              </a>{' '}
+              or reset filters.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {providers.map((p) => {
+              const saved = savedIds.has(p.id);
+              const typeText =
+                p.providerType === 'legal_aid_org'
+                  ? 'Legal Aid Organization'
+                  : p.providerType === 'law_firm'
+                    ? 'Law Firm'
+                    : 'Advocate';
+              return (
+                <article
+                  key={p.id}
+                  className="rounded-[24px] bg-white p-5 sm:p-6 shadow-[0_1px_4px_rgba(30,26,36,0.04)] flex flex-col justify-between gap-4"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-xs text-[#6B6475]">
+                          {typeText}
+                          {p.offersLegalAid ? ' · Free Legal Aid' : ''}
+                        </div>
+                        <h3 className="mt-0.5 font-display font-bold text-base sm:text-lg text-[#1E1A24]">
+                          {p.name}
+                        </h3>
+                      </div>
+                      <StatusLabel status={p.verificationStatus} />
+                    </div>
+
+                    <div className="text-xs text-[#6B6475] flex flex-wrap gap-x-4 gap-y-1">
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-[#5B2A86]" />
+                        {p.district} · {p.town}
+                      </span>
+                      {p.phone && (
+                        <span className="inline-flex items-center gap-1">
+                          <Phone className="w-3.5 h-3.5 text-[#5B2A86]" />
+                          {p.phone}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-xs text-[#4A4453] line-clamp-2 leading-relaxed">{p.bio}</p>
+
+                    <div className="text-xs text-[#5B2A86] font-medium">
+                      {p.specialties.slice(0, 4).join(' · ')}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-3 border-t border-[#F3EEF9]">
+                    <button
+                      type="button"
+                      onClick={() => openReferralModal(p)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {t.requestReferral}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProfile(p)}
+                      className="rounded-full bg-[#F3EEF9] hover:bg-[#E4D9F2] text-[#5B2A86] px-4 py-2 text-xs font-bold cursor-pointer"
+                    >
+                      Details
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleSave(p)}
+                      title={saved ? t.savedProvider : t.saveProvider}
+                      className={`ml-auto w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                        saved
+                          ? 'bg-[#EAF6EE] text-[#2E7D4F]'
+                          : 'bg-[#FAF8FD] text-[#6B6475] hover:text-[#5B2A86]'
+                      }`}
+                    >
+                      {saved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Profile Modal */}
+      {selectedProfile && (
+        <div className="fixed inset-0 z-50 bg-[#1E1A24]/55 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-display font-bold text-lg text-[#1E1A24]">
+                  {selectedProfile.name}
+                </h3>
+                <div className="mt-1">
+                  <StatusLabel status={selectedProfile.verificationStatus} />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedProfile(null)}
+                className="text-[#6B6475] hover:text-[#1E1A24] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-[#4A4453]">{selectedProfile.bio}</p>
+            <div className="space-y-2 text-xs bg-[#FAF8FD] p-4 rounded-2xl">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-[#5B2A86]" />
+                <span>{selectedProfile.locationDetails || `${selectedProfile.town}, ${selectedProfile.district}`}</span>
+              </div>
+              {selectedProfile.phone && (
+                <div className="flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-[#5B2A86]" />
+                  <a href={`tel:${selectedProfile.phone}`} className="font-bold text-[#5B2A86] underline">
+                    {selectedProfile.phone}
+                  </a>
+                </div>
+              )}
+              {selectedProfile.email && (
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-[#5B2A86]" />
+                  <span>{selectedProfile.email}</span>
+                </div>
+              )}
+              {selectedProfile.website && (
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-[#5B2A86]" />
+                  <a href={selectedProfile.website} target="_blank" rel="noreferrer" className="text-[#5B2A86] underline">
+                    {selectedProfile.website}
+                  </a>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#5B2A86]" />
+                <span>{selectedProfile.officeHours}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-[#5B2A86]" />
+                <span>Languages: {selectedProfile.languages.join(', ')}</span>
+              </div>
+            </div>
+            <p className="text-xs text-[#6B6475]">{selectedProfile.verificationSourceNote}</p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedProfile;
+                  setSelectedProfile(null);
+                  openReferralModal(target);
+                }}
+                className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
+              >
+                {t.requestReferral}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Referral Modal */}
+      {referralTarget && (
+        <div className="fixed inset-0 z-50 bg-[#1E1A24]/55 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-xl max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-lg text-[#1E1A24]">
+                Request Referral — {referralTarget.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReferralTarget(null)}
+                className="text-[#6B6475] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {createdReferral ? (
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-[#EAF6EE] p-4 text-xs text-[#1E1A24] space-y-2">
+                  <div className="font-bold text-[#2E7D4F] text-sm">
+                    Referral Submitted — {createdReferral.id}
+                  </div>
+                  <p className="leading-relaxed">{createdReferral.instructions}</p>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReferralTarget(null);
+                      onNavigate('/account/cases/');
+                    }}
+                    className="rounded-full bg-[#5B2A86] text-white px-5 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    Track in Dashboard
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={submitReferral} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold mb-1">Legal Area</label>
+                  <select
+                    value={refSpecialty}
+                    onChange={(e) => setRefSpecialty(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm bg-white"
+                  >
+                    {LEGAL_SPECIALTIES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Your Contact Phone</label>
+                  <input
+                    type="tel"
+                    value={refPhone}
+                    onChange={(e) => setRefPhone(e.target.value)}
+                    placeholder="07XX XXX XXX"
+                    className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    Brief Summary (station, date, or legal need)
+                  </label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={refSummary}
+                    onChange={(e) => setRefSummary(e.target.value)}
+                    placeholder="Example: A family member was arrested yesterday and needs urgent Police Bond or Court Bail assistance..."
+                    className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
+                  />
+                </div>
+                {errorMsg && (
+                  <div className="rounded-xl bg-[#FDECEC] text-[#8A1F11] p-2.5 text-xs font-semibold">
+                    {errorMsg}
+                  </div>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReferralTarget(null)}
+                    className="rounded-full border border-[#E4D9F2] px-4 py-2 text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={refSending}
+                    className="rounded-full bg-[#5B2A86] text-white px-5 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    {refSending ? 'Sending...' : 'Confirm Referral Request'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </AppShell>
+  );
+}

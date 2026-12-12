@@ -1,214 +1,170 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  APIProvider,
+  AdvancedMarker,
+  Map as GoogleMap,
+  Pin,
+} from '@vis.gl/react-google-maps';
+import {
+  CheckCircle2,
+  FileWarning,
+  MapPin,
+  Mic,
+  Navigation,
+  PhoneCall,
+  Send,
+} from 'lucide-react';
+import AppShell from '../components/AppShell';
+import { useApp } from '../context/AppContext';
+import { UGANDA_DISTRICTS } from '../data/legalCorpus';
+import { syncCaseToFirestore } from '../firebase';
 import type { CaseItem } from '../types';
 
 interface ReportPageProps {
   onNavigate: (path: string) => void;
+  quotaExceeded?: boolean;
 }
 
 const DISPUTE_TYPES = [
-  { value: 'Land', icon: '🏡', label: 'Land' },
-  { value: 'Family', icon: '👪', label: 'Family' },
-  { value: 'Money or debt', icon: '💰', label: 'Money / debt' },
-  { value: 'Theft', icon: '🔓', label: 'Theft' },
-  { value: 'Violence', icon: '⚠️', label: 'Violence' },
-  { value: 'Other', icon: '❓', label: 'Other' },
+  { id: 'Land', label: 'Land Dispute (Boundary / Eviction / Kibanja)' },
+  { id: 'Family', label: 'Family / Custody / Inheritance' },
+  { id: 'Violence', label: 'Domestic Violence / Assault (Urgent)' },
+  { id: 'Work', label: 'Employment / Unpaid Wages' },
+  { id: 'Theft', label: 'Theft / Property Loss' },
+  { id: 'Other', label: 'Other Community / Neighbourhood Issue' },
 ];
 
-export default function ReportPage({ onNavigate }: ReportPageProps) {
-  const [lat, setLat] = useState('');
-  const [lng, setLng] = useState('');
-  const [place, setPlace] = useState('');
-  const [placeDisplay, setPlaceDisplay] = useState('No location chosen yet.');
-  const [disputeType, setDisputeType] = useState('');
+const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+
+export default function ReportPage({ onNavigate, quotaExceeded = false }: ReportPageProps) {
+  const { user } = useApp();
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>({
+    lat: 0.3136,
+    lng: 32.5811,
+  });
+  const [place, setPlace] = useState(
+    user?.district ? `${user.town ? `${user.town}, ` : ''}${user.district}` : 'Kampala Central, Uganda'
+  );
+  const [disputeType, setDisputeType] = useState('Land');
   const [description, setDescription] = useState('');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(user?.phone || '');
   const [consent, setConsent] = useState(false);
-  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const [submittedCase, setSubmittedCase] = useState<CaseItem | null>(null);
-  const [listening, setListening] = useState(false);
-  const [speechSupported, setSpeechSupported] = useState(true);
+  const [recording, setRecording] = useState(false);
 
-  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const leafletDivRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mapRef = useRef<any>(null);
+  const leafletMapRef = useRef<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const markerRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const recRef = useRef<any>(null);
+  const leafletMarkerRef = useRef<any>(null);
 
-  const setPoint = useCallback((nextLat: number, nextLng: number) => {
-    const latStr = nextLat.toFixed(6);
-    const lngStr = nextLng.toFixed(6);
-    setLat(latStr);
-    setLng(lngStr);
+  const useOsmFallback = !MAPS_KEY || quotaExceeded;
 
-    const L = window.L;
-    if (L && mapRef.current) {
-      if (markerRef.current) {
-        markerRef.current.setLatLng([nextLat, nextLng]);
-      } else {
-        const marker = L.marker([nextLat, nextLng], { draggable: true }).addTo(mapRef.current);
-        marker.on('dragend', () => {
-          const p = marker.getLatLng();
-          setPoint(p.lat, p.lng);
-        });
-        markerRef.current = marker;
-      }
-      mapRef.current.setView([nextLat, nextLng], 16);
-    }
-
-    setPlaceDisplay('Finding the place name...');
-    fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=en&lat=${nextLat}&lon=${nextLng}`
-    )
-      .then((r) => r.json())
-      .then((data) => {
-        const a = data.address || {};
-        const parts = [
-          a.village || a.hamlet || a.neighbourhood || a.suburb,
-          a.town || a.city || a.municipality,
-          a.county || a.state_district,
-          a.state || a.region,
-        ].filter(Boolean);
-        const name = parts.length ? parts.join(', ') : data.display_name || 'Location chosen';
-        setPlaceDisplay(`📍 ${name}`);
-        setPlace(name);
-      })
-      .catch(() => {
-        const name = `Location ${nextLat.toFixed(5)}, ${nextLng.toFixed(5)}`;
-        setPlaceDisplay(`📍 ${name}`);
-        setPlace(name);
-      });
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const initMap = () => {
-      if (cancelled || !mapContainerRef.current || !window.L || mapRef.current) return;
-      const L = window.L;
-      const map = L.map(mapContainerRef.current).setView([0.3476, 32.5825], 12);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors',
-      }).addTo(map);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      map.on('click', (e: any) => {
-        setPoint(e.latlng.lat, e.latlng.lng);
-      });
-      mapRef.current = map;
-    };
-
-    if (window.L) {
-      initMap();
-    } else {
-      const timer = setInterval(() => {
-        if (window.L) {
-          clearInterval(timer);
-          initMap();
+  const reverseLookupPlace = async (lat: number, lng: number) => {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { display_name?: string };
+        if (data.display_name) {
+          setPlace(data.display_name.split(',').slice(0, 3).join(', '));
+          return;
         }
-      }, 150);
-      return () => {
-        cancelled = true;
-        clearInterval(timer);
-      };
-    }
-
-    return () => {
-      cancelled = true;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-        markerRef.current = null;
       }
-    };
-  }, [setPoint]);
+    } catch {
+      // ignore offline reverse geocoding failure
+    }
+    setPlace(`Uganda (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+  };
 
   useEffect(() => {
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      setSpeechSupported(false);
+    if (!useOsmFallback) {
+      if (leafletMapRef.current) {
+        leafletMapRef.current.remove();
+        leafletMapRef.current = null;
+      }
       return;
     }
-    const rec = new Recognition();
+    const L = window.L;
+    if (!L || !leafletDivRef.current) return;
+
+    if (!leafletMapRef.current) {
+      const m = L.map(leafletDivRef.current).setView([coords.lat, coords.lng], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+      }).addTo(m);
+
+      const mk = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(m);
+      mk.on('dragend', () => {
+        const pos = mk.getLatLng();
+        setCoords({ lat: Number(pos.lat.toFixed(5)), lng: Number(pos.lng.toFixed(5)) });
+        void reverseLookupPlace(pos.lat, pos.lng);
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      m.on('click', (e: any) => {
+        mk.setLatLng(e.latlng);
+        setCoords({ lat: Number(e.latlng.lat.toFixed(5)), lng: Number(e.latlng.lng.toFixed(5)) });
+        void reverseLookupPlace(e.latlng.lat, e.latlng.lng);
+      });
+      leafletMapRef.current = m;
+      leafletMarkerRef.current = mk;
+    } else {
+      leafletMapRef.current.setView([coords.lat, coords.lng]);
+      leafletMarkerRef.current?.setLatLng([coords.lat, coords.lng]);
+    }
+  }, [useOsmFallback, coords.lat, coords.lng]);
+
+  const handleLocateMe = () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const lat = Number(pos.coords.latitude.toFixed(5));
+      const lng = Number(pos.coords.longitude.toFixed(5));
+      setCoords({ lat, lng });
+      void reverseLookupPlace(lat, lng);
+    });
+  };
+
+  const handleVoice = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setErrorMsg('Voice input requires Chrome or Edge. Please type your description.');
+      return;
+    }
+    const rec = new SpeechRec();
     rec.lang = 'en-UG';
-    rec.onstart = () => setListening(true);
-    rec.onend = () => setListening(false);
+    setRecording(true);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    rec.onresult = (e: any) => {
-      const transcript = e.results?.[0]?.[0]?.transcript || '';
+    rec.onresult = (event: any) => {
+      const transcript = event?.results?.[0]?.[0]?.transcript || '';
       if (transcript) {
         setDescription((prev) => (prev ? `${prev} ${transcript}` : transcript));
       }
+      setRecording(false);
     };
-    recRef.current = rec;
-    return () => {
-      try {
-        rec.stop();
-      } catch {
-        // ignore
-      }
-    };
-  }, []);
-
-  const handleNav = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    onNavigate(path);
-  };
-
-  const handleBack = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    if (window.history.length > 1) {
-      window.history.back();
-    } else {
-      onNavigate('/');
-    }
-  };
-
-  const handleLocate = () => {
-    if (!navigator.geolocation) {
-      setPlaceDisplay('Your phone or browser cannot share location. Please tap the map instead.');
-      return;
-    }
-    setPlaceDisplay('Getting your location...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setPoint(pos.coords.latitude, pos.coords.longitude),
-      () =>
-        setPlaceDisplay('Location was not allowed. Please tap the map to place the pin.'),
-      { enableHighAccuracy: true, timeout: 15000 }
-    );
-  };
-
-  const toggleMic = () => {
-    if (!recRef.current) return;
-    if (listening) {
-      recRef.current.stop();
-    } else {
-      recRef.current.start();
-    }
+    rec.onerror = () => setRecording(false);
+    rec.onend = () => setRecording(false);
+    rec.start();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const problems: string[] = [];
-    if (!lat) problems.push('choose your location');
-    if (!disputeType) problems.push('choose the type of problem');
-    if (!consent) problems.push('tick the agreement box');
-    if (problems.length > 0) {
-      setError(`Please ${problems.join(', ')}.`);
+    setErrorMsg('');
+    if (!consent) {
+      setErrorMsg('Please tick the consent box so we can route your complaint safely.');
       return;
     }
-
-    setError('');
     setSubmitting(true);
     try {
       const res = await fetch('/api/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          lat,
-          lng,
+          lat: String(coords.lat),
+          lng: String(coords.lng),
           place,
           dispute_type: disputeType,
           description,
@@ -218,171 +174,283 @@ export default function ReportPage({ onNavigate }: ReportPageProps) {
       });
       const data = (await res.json()) as { caseItem?: CaseItem; error?: string };
       if (!res.ok || !data.caseItem) {
-        setError(data.error || 'Could not send your report right now.');
+        setErrorMsg(data.error || 'Could not submit report.');
         return;
       }
       setSubmittedCase(data.caseItem);
-      window.scrollTo(0, 0);
+      if (user) {
+        void syncCaseToFirestore(data.caseItem).catch(() => undefined);
+      }
     } catch {
-      setError('Network error. Please check your connection and try again.');
+      setErrorMsg('Network error submitting report.');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="page-report">
-      <header>
-        <h1>
-          <a href="/" style={{ margin: 0 }} onClick={(e) => handleNav(e, '/')}>
-            HAKICONNECT
+    <AppShell currentPath="/report/" onNavigate={onNavigate}>
+      <div className="mx-auto max-w-[780px] space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#1E1A24] text-white px-5 py-3.5 text-xs">
+          <span>
+            <strong>Immediate danger?</strong> Call Police <strong>999 / 112</strong> or{' '}
+            <strong>Sauti 116</strong> right now.
+          </span>
+          <a
+            href="tel:999"
+            className="inline-flex items-center gap-1 rounded-full bg-white text-[#1E1A24] px-3 py-1 font-bold shrink-0"
+          >
+            <PhoneCall className="w-3 h-3" />
+            Call 999
           </a>
-        </h1>
-        <nav>
-          <a href="/" onClick={(e) => handleNav(e, '/')}>
-            Home
-          </a>
-          <a href="/ask/" onClick={(e) => handleNav(e, '/ask/')}>
-            Ask
-          </a>
-          <a href="/report/" onClick={(e) => handleNav(e, '/report/')}>
-            Report
-          </a>
-        </nav>
-      </header>
-
-      <main>
-        <h2>Report a case</h2>
-        <p>Tell us where you are and what happened. We will send it to the right Local Council.</p>
-
-        {submittedCase && (
-          <div className="done">
-            <b>Report received — Case {submittedCase.caseNumber}</b>
-            <br />
-            Sent to <b>{submittedCase.councilLevel}</b> near {submittedCase.place}.
-            <br />
-            Problem: {submittedCase.disputeType}.{' '}
-            <a
-              href="/account/cases/"
-              onClick={(e) => handleNav(e, '/account/cases/')}
-              style={{ color: '#5B2A86', fontWeight: 'bold' }}
+        </div>
+      {submittedCase ? (
+        <section className="rounded-2xl bg-white border border-[#2E7D4F]/40 p-6 space-y-4 shadow-xs">
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#E8F5EE] text-[#2E7D4F] px-3 py-1 text-xs font-bold">
+            <CheckCircle2 className="w-4 h-4" />
+            Report Received &amp; Tracked
+          </div>
+          <h2 className="font-display text-2xl font-bold text-[#1E1A24]">
+            Case Number: <span className="text-[#5B2A86]">{submittedCase.caseNumber}</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-xl bg-[#F3EEF9] p-3">
+              <div className="text-[#6B6475]">Dispute Type</div>
+              <div className="font-bold text-[#1E1A24] mt-0.5">{submittedCase.disputeType}</div>
+            </div>
+            <div className="rounded-xl bg-[#F3EEF9] p-3">
+              <div className="text-[#6B6475]">Routed Authority</div>
+              <div className="font-bold text-[#5B2A86] mt-0.5">{submittedCase.councilLevel}</div>
+            </div>
+            <div className="rounded-xl bg-[#F3EEF9] p-3">
+              <div className="text-[#6B6475]">Location</div>
+              <div className="font-bold text-[#1E1A24] mt-0.5">{submittedCase.place}</div>
+            </div>
+          </div>
+          <p className="text-sm text-[#4A4453]">
+            Your complaint has been saved with reference{' '}
+            <strong>{submittedCase.caseNumber}</strong>.{' '}
+            {user
+              ? 'You can view and track it anytime inside My Dashboard.'
+              : 'Sign in or create an account now so this case stays linked to your personal dashboard.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate(user ? '/account/cases/' : '/account/signup/')}
+              className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
             >
-              Track your case in My cases &rarr;
-            </a>
+              {user ? 'Open My Dashboard' : 'Create Account to Keep Tracking'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmittedCase(null);
+                setDescription('');
+                setConsent(false);
+              }}
+              className="rounded-full border border-[#E4D9F2] text-[#1E1A24] px-5 py-2.5 text-xs font-bold cursor-pointer"
+            >
+              Submit Another Report
+            </button>
           </div>
-        )}
-
-        <form id="reportform" onSubmit={handleSubmit}>
-          <div className="step">1. Where are you?</div>
-          <button type="button" className="bigbtn" id="locate" onClick={handleLocate}>
-            📍 Use my location
-          </button>
-          <div className="hint">
-            Or tap the map to place the pin. You can drag the pin to the exact spot.
-          </div>
-          <div id="map" ref={mapContainerRef} />
-          <div className="place" id="placebox">
-            {placeDisplay}
-          </div>
-
-          <div className="step">2. What is the problem?</div>
-          <div className="types">
-            {DISPUTE_TYPES.map((t) => (
+        </section>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Step 1: Location Picker */}
+          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B2A86]">
+                  Step 1 of 4
+                </span>
+                <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-[#5B2A86]" />
+                  Pin Where the Problem Happened
+                </h2>
+              </div>
               <button
-                key={t.value}
                 type="button"
-                className={`type ${disputeType === t.value ? 'chosen' : ''}`}
-                data-type={t.value}
-                onClick={() => setDisputeType(t.value)}
+                onClick={handleLocateMe}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EEF9] border border-[#E4D9F2] text-[#5B2A86] px-3.5 py-1.5 text-xs font-bold cursor-pointer"
               >
-                <span className="icon">{t.icon}</span>
-                {t.label}
+                <Navigation className="w-3.5 h-3.5" />
+                Use My GPS Location
               </button>
-            ))}
-          </div>
+            </div>
 
-          <div className="step">3. Tell us what happened (you can speak)</div>
-          <div className="row">
+            <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[270px] bg-[#F3EEF9]">
+              {!useOsmFallback && MAPS_KEY ? (
+                <APIProvider apiKey={MAPS_KEY} libraries={['marker']} region="UG">
+                  <GoogleMap
+                    mapId="DEMO_MAP_ID"
+                    internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+                    center={coords}
+                    defaultZoom={13}
+                    gestureHandling="greedy"
+                    onClick={(ev) => {
+                      const ll = ev.detail.latLng;
+                      if (ll) {
+                        const lat = Number(ll.lat.toFixed(5));
+                        const lng = Number(ll.lng.toFixed(5));
+                        setCoords({ lat, lng });
+                        void reverseLookupPlace(lat, lng);
+                      }
+                    }}
+                    className="w-full h-full"
+                  >
+                    <AdvancedMarker position={coords} title="Selected incident location">
+                      <Pin background="#5B2A86" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
+                    </AdvancedMarker>
+                  </GoogleMap>
+                </APIProvider>
+              ) : (
+                <div ref={leafletDivRef} className="w-full h-full z-10" />
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-[#1E1A24] mb-1">
+                  Village / Parish / District Name
+                </label>
+                <input
+                  type="text"
+                  value={place}
+                  onChange={(e) => setPlace(e.target.value)}
+                  required
+                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#1E1A24] mb-1">
+                  Quick District Jump
+                </label>
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) setPlace(`${e.target.value}, Uganda`);
+                  }}
+                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                >
+                  <option value="">Choose Uganda district...</option>
+                  {UGANDA_DISTRICTS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </section>
+
+          {/* Step 2: Type of Dispute */}
+          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B2A86]">
+                Step 2 of 4
+              </span>
+              <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
+                <FileWarning className="w-4 h-4 text-[#5B2A86]" />
+                Type of Dispute or Complaint
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {DISPUTE_TYPES.map((dt) => (
+                <button
+                  key={dt.id}
+                  type="button"
+                  onClick={() => setDisputeType(dt.id)}
+                  className={`text-left rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    disputeType === dt.id
+                      ? 'bg-[#5B2A86] text-white border-[#5B2A86]'
+                      : 'bg-[#FAF8FD] text-[#1E1A24] border-[#E4D9F2] hover:border-[#5B2A86]'
+                  }`}
+                >
+                  {dt.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Step 3 & 4: Details + Consent */}
+          <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B2A86]">
+                  Steps 3 &amp; 4
+                </span>
+                <h2 className="font-display font-bold text-base text-[#1E1A24]">
+                  Tell Us What Happened &amp; Contact Number
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={handleVoice}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                  recording
+                    ? 'bg-[#8A1F11] text-white'
+                    : 'bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2]'
+                }`}
+              >
+                <Mic className="w-3.5 h-3.5" />
+                {recording ? 'Listening...' : 'Speak instead of typing'}
+              </button>
+            </div>
+
             <textarea
-              name="description"
-              id="description"
+              rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Press 🎤 and speak, or type here..."
+              placeholder="Briefly describe the people involved, dates, police station or LC1 village..."
+              className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-3 text-sm outline-none focus:border-[#5B2A86]"
             />
-            {speechSupported && (
-              <button
-                type="button"
-                className={`mic ${listening ? 'listening' : ''}`}
-                id="micbtn"
-                title="Speak"
-                onClick={toggleMic}
-              >
-                {listening ? '⏹' : '🎤'}
-              </button>
+
+            <div>
+              <label className="block text-xs font-bold text-[#1E1A24] mb-1">
+                Phone number for Local Council / Case follow-up
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+256 7XX XXX XXX"
+                className="w-full sm:max-w-xs rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+              />
+            </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-[#4A4453] bg-[#F3EEF9] p-3 rounded-xl cursor-pointer">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+                className="mt-0.5 accent-[#5B2A86]"
+              />
+              <span>
+                I confirm this report is truthful to the best of my knowledge and consent to
+                HakiConnect storing it under the Data Protection &amp; Privacy Act (Cap. 97) to route
+                it to the appropriate Local Council or support desk.
+              </span>
+            </label>
+
+            {errorMsg && (
+              <div className="text-xs font-semibold text-[#8A1F11] bg-[#FDF1EF] border border-[#8A1F11]/30 p-3 rounded-xl">
+                {errorMsg}
+              </div>
             )}
-          </div>
 
-          <div className="step">4. Your phone number</div>
-          <input
-            type="tel"
-            name="phone"
-            id="phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="07XX XXX XXX"
-          />
-
-          <label className="consent">
-            <input
-              type="checkbox"
-              name="consent"
-              id="consent"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-            />
-            <span>
-              I agree that HakiConnect may share this report with my Local Council court to help
-              solve my case.
-            </span>
-          </label>
-
-          <div className="error" id="error">
-            {error}
-          </div>
-
-          <button
-            type="submit"
-            className="bigbtn"
-            style={{ marginTop: '16px' }}
-            disabled={submitting}
-          >
-            {submitting ? 'Sending...' : 'Send my report'}
-          </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-6 py-3 text-sm font-bold shadow-sm cursor-pointer"
+            >
+              <Send className="w-4 h-4" />
+              {submitting ? 'Submitting Case...' : 'Submit Report to Local Council'}
+            </button>
+          </section>
         </form>
-      </main>
-
-      <a
-        id="hkback"
-        href="/"
-        onClick={handleBack}
-        style={{
-          position: 'fixed',
-          left: '14px',
-          bottom: '18px',
-          zIndex: 9999,
-          background: '#5B2A86',
-          color: '#fff',
-          textDecoration: 'none',
-          fontFamily: 'Arial',
-          fontSize: '15px',
-          padding: '10px 16px',
-          borderRadius: '24px',
-          boxShadow: '0 2px 8px rgba(0,0,0,.25)',
-        }}
-      >
-        &larr; Back
-      </a>
-    </div>
+      )}
+      </div>
+    </AppShell>
   );
 }

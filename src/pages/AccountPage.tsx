@@ -1,286 +1,1318 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import type { AuthUser, CaseItem } from '../types';
+import React, { useEffect, useState } from 'react';
+import {
+  Bookmark,
+  BookOpen,
+  CheckCircle2,
+  FileText,
+  HeartHandshake,
+  KeyRound,
+  LogOut,
+  MapPin,
+  MessageSquareText,
+  Phone,
+  Printer,
+  Scale,
+  ShieldCheck,
+  Trash2,
+  User as UserIcon,
+} from 'lucide-react';
+import AppShell from '../components/AppShell';
+import { useApp } from '../context/AppContext';
+import { UGANDA_DISTRICTS } from '../data/legalCorpus';
+import {
+  auth,
+  deleteAssessmentFromFirestore,
+  loadUserFirestoreCases,
+  sendResetEmailFirebase,
+  signInWithGoogleFirebase,
+  syncUserProfileToFirestore,
+} from '../firebase';
+import type {
+  AppLanguage,
+  AuthUser,
+  CaseItem,
+  FamilyAssessmentRecord,
+  ReferralRequest,
+  SavedConversation,
+  SavedGuidanceItem,
+  UserRole,
+} from '../types';
 
 interface AccountPageProps {
-  mode: 'cases' | 'login' | 'signup';
+  mode: 'login' | 'signup' | 'cases';
   onNavigate: (path: string) => void;
 }
 
+interface SavedProviderBookmark {
+  id: string;
+  providerId: string;
+  providerName: string;
+  district: string;
+  createdAt: string;
+}
+
 export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [cases, setCases] = useState<CaseItem[]>([]);
-  const [checkingAuth, setCheckingAuth] = useState(true);
+  const { user, language, setLanguage, refreshAuth, logout, t } = useApp();
+
+  // Auth mode controls
+  const [authMethod, setAuthMethod] = useState<'email' | 'otp'>('email');
+  const [authError, setAuthError] = useState('');
+  const [authStatus, setAuthStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Email Login/Signup inputs
+  const [identifier, setIdentifier] = useState('');
   const [username, setUsername] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [district, setDistrict] = useState('Kampala');
+  const [town, setTown] = useState('');
+  const [village, setVillage] = useState('');
+  const [prefLang, setPrefLang] = useState<AppLanguage>(language);
+  const [accountRole, setAccountRole] = useState<UserRole>('general_user');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
-  const [error, setError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
-  const loadAccountState = useCallback(async () => {
-    setCheckingAuth(true);
+  // OTP state
+  const [otpPhone, setOtpPhone] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpPreview, setOtpPreview] = useState('');
+
+  // Password Reset modal
+  const [showReset, setShowReset] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetNewPass, setResetNewPass] = useState('');
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
+  const [resetPreview, setResetPreview] = useState('');
+
+  // Personal Dashboard state (Step 6)
+  const [dashTab, setDashTab] = useState<
+    'guidance' | 'providers' | 'referrals' | 'assessments' | 'chats' | 'cases' | 'profile'
+  >('guidance');
+  const [cases, setCases] = useState<CaseItem[]>([]);
+  const [savedGuidance, setSavedGuidance] = useState<SavedGuidanceItem[]>([]);
+  const [savedProviders, setSavedProviders] = useState<SavedProviderBookmark[]>([]);
+  const [referrals, setReferrals] = useState<ReferralRequest[]>([]);
+  const [assessments, setAssessments] = useState<FamilyAssessmentRecord[]>([]);
+  const [conversations, setConversations] = useState<SavedConversation[]>([]);
+  const [dashLoading, setDashLoading] = useState(false);
+  const [dashMessage, setDashMessage] = useState('');
+
+  // Profile editor fields
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editDistrict, setEditDistrict] = useState('Kampala');
+  const [editTown, setEditTown] = useState('');
+  const [editVillage, setEditVillage] = useState('');
+  const [editLang, setEditLang] = useState<AppLanguage>('English');
+
+  const loadDashboard = async () => {
+    if (!user) return;
+    setDashLoading(true);
     try {
-      const meRes = await fetch('/api/auth/me');
-      const meData = (await meRes.json()) as { user: AuthUser | null };
-      setUser(meData.user);
-      if (meData.user) {
-        const casesRes = await fetch('/api/cases');
-        if (casesRes.ok) {
-          const casesData = (await casesRes.json()) as { cases: CaseItem[] };
-          setCases(casesData.cases || []);
-        }
-      } else {
-        setCases([]);
+      const [cRes, sRes, rRes, aRes, fbCases] = await Promise.all([
+        fetch('/api/cases'),
+        fetch('/api/saved'),
+        fetch('/api/referrals'),
+        fetch('/api/assessments'),
+        loadUserFirestoreCases().catch(() => []),
+      ]);
+      const cJson = cRes.ok ? ((await cRes.json()) as { cases: CaseItem[] }) : { cases: [] };
+      const sJson = sRes.ok
+        ? ((await sRes.json()) as {
+            savedGuidance: SavedGuidanceItem[];
+            savedProviders: SavedProviderBookmark[];
+            conversations: SavedConversation[];
+          })
+        : { savedGuidance: [], savedProviders: [], conversations: [] };
+      const rJson = rRes.ok
+        ? ((await rRes.json()) as { referrals: ReferralRequest[] })
+        : { referrals: [] };
+      const aJson = aRes.ok
+        ? ((await aRes.json()) as { assessments: FamilyAssessmentRecord[] })
+        : { assessments: [] };
+
+      const mergedCases = [...(cJson.cases || [])];
+      for (const fc of fbCases) {
+        if (!mergedCases.some((c) => c.id === fc.id)) mergedCases.push(fc);
       }
-    } catch {
-      setUser(null);
+      setCases(mergedCases);
+      setSavedGuidance(sJson.savedGuidance || []);
+      setSavedProviders(sJson.savedProviders || []);
+      setConversations(sJson.conversations || []);
+      setReferrals(rJson.referrals || []);
+      setAssessments(aJson.assessments || []);
     } finally {
-      setCheckingAuth(false);
+      setDashLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    setError('');
-    void loadAccountState();
-  }, [mode, loadAccountState]);
-
-  const handleNav = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    onNavigate(path);
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (user) {
+      setEditName(user.fullName || user.username);
+      setEditPhone(user.phone || '');
+      setEditDistrict(user.district || 'Kampala');
+      setEditTown(user.town || '');
+      setEditVillage(user.village || '');
+      setEditLang(user.preferredLanguage || 'English');
+      void loadDashboard();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setBusy(true);
+    try {
+      const { idToken } = await signInWithGoogleFirebase();
+      const res = await fetch('/api/auth/firebase', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken, preferredLanguage: language }),
+      });
+      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      if (!res.ok || !data.user) {
+        setAuthError(data.error || 'Could not complete Google Sign-In.');
+        return;
+      }
+      await syncUserProfileToFirestore(data.user);
+      await refreshAuth();
+      onNavigate('/account/cases/');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google Sign-In cancelled.';
+      setAuthError(
+        msg.includes('popup')
+          ? 'Sign-in popup was closed or blocked. Please allow popups or sign in with Email.'
+          : msg
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSubmitting(true);
+    setAuthError('');
+    setBusy(true);
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username: identifier, password }),
       });
       const data = (await res.json()) as { user?: AuthUser; error?: string };
       if (!res.ok || !data.user) {
-        setError(data.error || 'Could not log in.');
+        setAuthError(data.error || 'Incorrect credentials.');
         return;
       }
-      setUsername('');
-      setPassword('');
-      await loadAccountState();
+      await refreshAuth();
       onNavigate('/account/cases/');
     } catch {
-      setError('Network error. Please try again.');
+      setAuthError('Network error while signing in.');
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const handleSignup = async (e: React.FormEvent) => {
+  const handleEmailSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSubmitting(true);
+    setAuthError('');
+    setBusy(true);
     try {
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password1: password, password2 }),
+        body: JSON.stringify({
+          username: username || email.split('@')[0],
+          fullName: fullName || username,
+          email,
+          phone,
+          district,
+          town,
+          village,
+          preferredLanguage: prefLang,
+          role: accountRole,
+          password1: password,
+          password2,
+        }),
       });
       const data = (await res.json()) as { user?: AuthUser; error?: string };
       if (!res.ok || !data.user) {
-        setError(data.error || 'Could not create account.');
+        setAuthError(data.error || 'Could not create account.');
         return;
       }
-      setUsername('');
-      setPassword('');
-      setPassword2('');
-      await loadAccountState();
-      onNavigate('/account/cases/');
+      await setLanguage(prefLang);
+      await refreshAuth();
+      onNavigate(
+        accountRole === 'lawyer' || accountRole === 'law_firm' || accountRole === 'legal_aid_org'
+          ? '/portal/'
+          : '/account/cases/'
+      );
     } catch {
-      setError('Network error. Please try again.');
+      setAuthError('Network error creating account.');
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    setUser(null);
-    setCases([]);
-    onNavigate('/account/login/');
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthStatus('');
+    setBusy(true);
+    try {
+      const res = await fetch('/api/auth/otp/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: otpPhone }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        message?: string;
+        previewCode?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAuthError(data.error || 'Could not send OTP.');
+        return;
+      }
+      setOtpSent(true);
+      setOtpPreview(data.previewCode || '');
+      setAuthStatus(data.message || 'Verification code ready.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const renderContent = () => {
-    if (checkingAuth) {
-      return (
-        <div className="box">
-          <h2>Loading...</h2>
-          <p>Checking your account.</p>
-        </div>
-      );
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setBusy(true);
+    try {
+      const res = await fetch('/api/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: otpPhone,
+          code: otpCode,
+          fullName: fullName || undefined,
+          district,
+        }),
+      });
+      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      if (!res.ok || !data.user) {
+        setAuthError(data.error || 'Invalid OTP code.');
+        return;
+      }
+      await refreshAuth();
+      onNavigate('/account/cases/');
+    } finally {
+      setBusy(false);
     }
+  };
 
-    if (mode === 'signup') {
-      return (
-        <div className="box">
-          <h2>Create your account</h2>
-          <p>Save your reports and follow your cases in one place.</p>
-          {error && <div className="err">{error}</div>}
-          <form onSubmit={handleSignup}>
-            <label htmlFor="id_username">Username</label>
-            <input
-              type="text"
-              name="username"
-              id="id_username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-            />
-            <label htmlFor="id_password1">Password</label>
-            <input
-              type="password"
-              name="password1"
-              id="id_password1"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <div className="help">At least 8 characters. Not too simple.</div>
-            <label htmlFor="id_password2">Confirm password</label>
-            <input
-              type="password"
-              name="password2"
-              id="id_password2"
-              value={password2}
-              onChange={(e) => setPassword2(e.target.value)}
-              required
-            />
-            <button type="submit" disabled={submitting}>
-              {submitting ? 'Creating account...' : 'Create account'}
-            </button>
-          </form>
-          <p style={{ marginTop: '18px' }}>
-            Already have an account?{' '}
-            <a href="/account/login/" onClick={(e) => handleNav(e, '/account/login/')}>
-              Log in
-            </a>
-          </p>
-        </div>
-      );
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthStatus('');
+    if (resetStep === 'request') {
+      void sendResetEmailFirebase(resetEmail).catch(() => undefined);
+      const res = await fetch('/api/auth/password-reset/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail }),
+      });
+      const data = (await res.json()) as {
+        message?: string;
+        previewToken?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setAuthError(data.error || 'Reset failed.');
+        return;
+      }
+      setAuthStatus(data.message || 'Recovery code generated.');
+      if (data.previewToken) {
+        setResetPreview(data.previewToken);
+        setResetStep('confirm');
+      }
+    } else {
+      const res = await fetch('/api/auth/password-reset/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: resetEmail, token: resetToken, newPassword: resetNewPass }),
+      });
+      const data = (await res.json()) as { message?: string; error?: string };
+      if (!res.ok) {
+        setAuthError(data.error || 'Could not reset password.');
+        return;
+      }
+      setAuthStatus(data.message || 'Password updated.');
+      setShowReset(false);
+      setResetStep('request');
     }
+  };
 
-    if (mode === 'login' || !user) {
-      return (
-        <div className="box">
-          <h2>Log in</h2>
-          <p>Welcome back. Log in to see your cases.</p>
-          {error && <div className="err">{error}</div>}
-          <form onSubmit={handleLogin}>
-            <label htmlFor="id_username">Username</label>
-            <input
-              type="text"
-              name="username"
-              id="id_username"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-            />
-            <label htmlFor="id_password">Password</label>
-            <input
-              type="password"
-              name="password"
-              id="id_password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <button type="submit" disabled={submitting}>
-              {submitting ? 'Logging in...' : 'Log in'}
-            </button>
-          </form>
-          <p style={{ marginTop: '18px' }}>
-            New here?{' '}
-            <a href="/account/signup/" onClick={(e) => handleNav(e, '/account/signup/')}>
-              Create an account
-            </a>
-          </p>
-        </div>
-      );
+  const saveProfileSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDashMessage('');
+    const res = await fetch('/api/auth/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: editName,
+        phone: editPhone,
+        district: editDistrict,
+        town: editTown,
+        village: editVillage,
+        preferredLanguage: editLang,
+      }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { user: AuthUser };
+      await setLanguage(editLang);
+      if (auth.currentUser) {
+        await syncUserProfileToFirestore(data.user);
+      }
+      await refreshAuth();
+      setDashMessage('Profile, residence details, and preferred language saved.');
     }
+  };
 
+  const printGuidancePdf = (item: SavedGuidanceItem) => {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const html = `<!doctype html><html><head><title>${item.title}</title>
+      <style>body{font-family:Arial,sans-serif;padding:32px;color:#1E1A24;line-height:1.55;}
+      h1{color:#5B2A86;font-size:20px;margin-bottom:4px;}
+      .meta{font-size:12px;color:#6B6475;margin-bottom:18px;border-bottom:1px solid #E4D9F2;padding-bottom:8px;}
+      pre{white-space:pre-wrap;font-family:Arial,sans-serif;font-size:13px;}</style></head>
+      <body><h1>HakiConnect — ${item.title}</h1>
+      <div class="meta">Language: ${item.language} · Saved ${new Date(item.createdAt).toLocaleString()}</div>
+      <pre>${item.summary.replace(/</g, '&lt;')}</pre></body></html>`;
+    iframe.srcdoc = html;
+    iframe.onload = () => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => document.body.removeChild(iframe), 1500);
+    };
+  };
+
+  // ==================== AUTH VIEW (WHEN LOGGED OUT OR /login OR /signup) ====================
+  if (!user && mode !== 'cases') {
+    const isSignup = mode === 'signup';
     return (
-      <div className="box box-wide">
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '12px',
-          }}
-        >
-          <div>
-            <h2>My cases</h2>
-            <p style={{ margin: 0 }}>Signed in as {user.username}</p>
+      <AppShell
+        currentPath={isSignup ? '/account/signup/' : '/account/login/'}
+        onNavigate={onNavigate}
+        titleTop={isSignup ? 'Create Your' : 'Welcome Back'}
+        titleBottom={isSignup ? 'HakiConnect Account' : 'to HakiConnect'}
+        primaryCtaLabel={t.ctaAsk}
+        primaryCtaPath="/ask/"
+      >
+        <div className="max-w-xl mx-auto rounded-3xl bg-white border border-[#E4D9F2] p-6 sm:p-7 shadow-xs space-y-5">
+          <div className="flex items-center gap-3">
+            <img
+              src="/static/pwa/icon-192.png"
+              alt="HakiConnect"
+              className="w-12 h-12 rounded-2xl shadow-xs shrink-0"
+            />
+            <div>
+              <h2 className="font-display font-bold text-xl text-[#1E1A24]">
+                {isSignup ? t.auth.signUpTitle : t.auth.signInTitle}
+              </h2>
+              <p className="text-xs text-[#6B6475]">
+                Save your legal guidance, referrals, family assessments, and district preferences.
+              </p>
+            </div>
           </div>
-          <button type="button" className="secondary" onClick={handleLogout}>
-            Log out
-          </button>
-        </div>
 
-        {cases.length === 0 ? (
-          <div style={{ marginTop: '18px' }}>
-            <p>You have not reported any cases yet.</p>
-            <a
-              href="/report/"
-              onClick={(e) => handleNav(e, '/report/')}
-              style={{ fontWeight: 'bold' }}
-            >
-              Report a case &rarr;
-            </a>
+          {/* Google Sign-In */}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleGoogleSignIn()}
+            className="w-full rounded-full bg-white border-2 border-[#E4D9F2] hover:border-[#5B2A86] py-3 px-4 text-sm font-bold text-[#1E1A24] flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+              />
+            </svg>
+            {t.auth.continueWithGoogle}
+          </button>
+
+          <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider font-bold text-[#6B6475]">
+            <div className="flex-1 h-px bg-[#E4D9F2]" />
+            <span>{t.auth.orDivider}</span>
+            <div className="flex-1 h-px bg-[#E4D9F2]" />
           </div>
-        ) : (
-          <div style={{ marginTop: '16px' }}>
-            {cases.map((c) => (
-              <div className="case" key={c.id}>
-                <span className="lvl">{c.councilLevel}</span>
-                <div className="num">
-                  {c.caseNumber} &middot; {c.disputeType}
+
+          {/* Method Switcher: Email/Password vs Phone OTP */}
+          <div className="grid grid-cols-2 gap-2 bg-[#F3EEF9] p-1 rounded-full">
+            <button
+              type="button"
+              onClick={() => setAuthMethod('email')}
+              className={`rounded-full py-2 text-xs font-bold cursor-pointer ${
+                authMethod === 'email' ? 'bg-[#5B2A86] text-white' : 'text-[#5B2A86]'
+              }`}
+            >
+              Email &amp; Password
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthMethod('otp')}
+              className={`rounded-full py-2 text-xs font-bold cursor-pointer ${
+                authMethod === 'otp' ? 'bg-[#5B2A86] text-white' : 'text-[#5B2A86]'
+              }`}
+            >
+              Phone Number + OTP
+            </button>
+          </div>
+
+          {authError && (
+            <div className="rounded-xl bg-[#FDF1EF] border border-[#8A1F11]/30 text-[#8A1F11] p-3 text-xs font-semibold">
+              {authError}
+            </div>
+          )}
+          {authStatus && (
+            <div className="rounded-xl bg-[#E8F5EE] border border-[#2E7D4F]/30 text-[#2E7D4F] p-3 text-xs font-semibold">
+              {authStatus}
+            </div>
+          )}
+
+          {authMethod === 'otp' ? (
+            <form onSubmit={otpSent ? handleVerifyOtp : handleRequestOtp} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold mb-1">{t.auth.phoneLabel}</label>
+                <input
+                  required
+                  type="tel"
+                  value={otpPhone}
+                  onChange={(e) => setOtpPhone(e.target.value)}
+                  placeholder="+256 772 000 000"
+                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              {otpPreview && (
+                <div className="rounded-xl bg-[#F3EEF9] border border-[#5B2A86]/30 p-3 text-xs text-[#5B2A86]">
+                  <strong>Sandbox OTP Code:</strong> <span className="font-mono font-bold">{otpPreview}</span>
                 </div>
-                <div className="meta">
-                  {c.place} &middot; {c.status}
+              )}
+              {otpSent && (
+                <div>
+                  <label className="block text-xs font-bold mb-1">6-Digit Verification Code</label>
+                  <input
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="Enter 6-digit code"
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3.5 py-2.5 text-sm font-mono"
+                  />
                 </div>
-                {c.description && <div className="meta">{c.description}</div>}
-                <div className="meta">
-                  {new Date(c.createdAt).toLocaleDateString('en-GB', {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
+              )}
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-full bg-[#5B2A86] text-white py-3 text-sm font-bold cursor-pointer"
+              >
+                {otpSent ? 'Verify Code & Sign In' : 'Send OTP Code'}
+              </button>
+            </form>
+          ) : isSignup ? (
+            <form onSubmit={handleEmailSignup} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.fullNameLabel} *</label>
+                  <input
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Sarah Namono"
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Username *</label>
+                  <input
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. sarah.namono"
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.emailLabel} *</label>
+                  <input
+                    required
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="sarah@example.ug"
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.phoneLabel}</label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+256 7XX XXX XXX"
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.districtLabel}</label>
+                  <select
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  >
+                    {UGANDA_DISTRICTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.townLabel}</label>
+                  <input
+                    value={town}
+                    onChange={(e) => setTown(e.target.value)}
+                    placeholder="e.g. Kira / Nansana"
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.languageLabel}</label>
+                  <select
+                    value={prefLang}
+                    onChange={(e) => setPrefLang(e.target.value as AppLanguage)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  >
+                    <option value="English">English</option>
+                    <option value="Luganda">Luganda</option>
+                    <option value="Kiswahili">Kiswahili</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Account Role</label>
+                  <select
+                    value={accountRole}
+                    onChange={(e) => setAccountRole(e.target.value as UserRole)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  >
+                    <option value="general_user">Citizen / Family Member</option>
+                    <option value="lawyer">Advocate / Lawyer</option>
+                    <option value="law_firm">Law Firm</option>
+                    <option value="legal_aid_org">Legal Aid Organization</option>
+                    <option value="community_provider">Community Support / LC</option>
+                  </select>
                 </div>
               </div>
-            ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.passwordLabel} *</label>
+                  <input
+                    required
+                    type="password"
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">
+                    {t.auth.confirmPasswordLabel} *
+                  </label>
+                  <input
+                    required
+                    type="password"
+                    minLength={8}
+                    value={password2}
+                    onChange={(e) => setPassword2(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white py-3 text-sm font-bold cursor-pointer"
+              >
+                {t.auth.signUpBtn}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleEmailLogin} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold mb-1">{t.auth.emailOrUsername}</label>
+                <input
+                  required
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="Email, username, or +256 phone"
+                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold">{t.auth.passwordLabel}</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowReset(true)}
+                    className="text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
+                  >
+                    {t.auth.forgotPassword}
+                  </button>
+                </div>
+                <input
+                  required
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white py-3 text-sm font-bold cursor-pointer"
+              >
+                {t.auth.signInBtn}
+              </button>
+            </form>
+          )}
+
+          <div className="text-center text-xs text-[#6B6475] pt-2 border-t border-[#E4D9F2]">
+            {isSignup ? (
+              <>
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/account/login/')}
+                  className="font-bold text-[#5B2A86] hover:underline cursor-pointer"
+                >
+                  Sign in here
+                </button>
+              </>
+            ) : (
+              <>
+                New to HakiConnect?{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/account/signup/')}
+                  className="font-bold text-[#5B2A86] hover:underline cursor-pointer"
+                >
+                  Create your free account
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Password Reset Modal */}
+        {showReset && (
+          <div className="fixed inset-0 z-50 bg-[#1E1A24]/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <form
+              onSubmit={handlePasswordReset}
+              className="bg-white rounded-2xl border border-[#E4D9F2] p-5 max-w-md w-full space-y-3 shadow-xl"
+            >
+              <div className="flex items-center gap-2 font-display font-bold text-base text-[#1E1A24]">
+                <KeyRound className="w-4 h-4 text-[#5B2A86]" />
+                Reset Your Password
+              </div>
+              <input
+                required
+                type="email"
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="Enter your account email"
+                className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
+              />
+              {resetPreview && (
+                <div className="text-xs bg-[#F3EEF9] text-[#5B2A86] p-2.5 rounded-xl">
+                  Sandbox Recovery Code: <strong className="font-mono">{resetPreview}</strong>
+                </div>
+              )}
+              {resetStep === 'confirm' && (
+                <>
+                  <input
+                    required
+                    value={resetToken}
+                    onChange={(e) => setResetToken(e.target.value)}
+                    placeholder="Enter recovery code"
+                    className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm font-mono"
+                  />
+                  <input
+                    required
+                    type="password"
+                    minLength={8}
+                    value={resetNewPass}
+                    onChange={(e) => setResetNewPass(e.target.value)}
+                    placeholder="New password (min 8 chars)"
+                    className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
+                  />
+                </>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReset(false)}
+                  className="rounded-full border border-[#E4D9F2] px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-full bg-[#5B2A86] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {resetStep === 'request' ? 'Send Recovery Code' : 'Update Password'}
+                </button>
+              </div>
+            </form>
           </div>
         )}
-      </div>
+      </AppShell>
     );
-  };
+  }
 
+  // ==================== LOGGED OUT DASHBOARD PROMPT ====================
+  if (!user) {
+    return (
+      <AppShell
+        currentPath="/account/cases/"
+        onNavigate={onNavigate}
+        titleTop="My Personal"
+        titleBottom="Dashboard"
+        primaryCtaLabel="Sign In"
+        primaryCtaPath="/account/login/"
+      >
+        <section className="rounded-2xl bg-white border border-[#E4D9F2] p-6 max-w-xl space-y-4">
+          <h2 className="font-display font-bold text-xl text-[#1E1A24]">{t.dashboardTitle}</h2>
+          <p className="text-sm text-[#4A4453]">
+            Sign in with Google or Email to access your saved legal guidance, bookmarked lawyers,
+            referrals, confidential family support plans, reported cases, and past AI chats across
+            devices.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('/account/login/')}
+              className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/account/signup/')}
+              className="rounded-full border border-[#E4D9F2] text-[#1E1A24] px-5 py-2.5 text-xs font-bold cursor-pointer"
+            >
+              Create Free Account
+            </button>
+          </div>
+        </section>
+      </AppShell>
+    );
+  }
+
+  // ==================== PERSONAL DASHBOARD (SARAH STEP 6) ====================
   return (
-    <div className="page-account">
-      <header>
-        <h1>HAKICONNECT</h1>
-        <a href="/" onClick={(e) => handleNav(e, '/')}>
-          Home
-        </a>
-        <a href="/ask/" onClick={(e) => handleNav(e, '/ask/')}>
-          Ask
-        </a>
-        <a href="/report/" onClick={(e) => handleNav(e, '/report/')}>
-          Report
-        </a>
-      </header>
-      {renderContent()}
-    </div>
+    <AppShell
+      currentPath="/account/cases/"
+      onNavigate={onNavigate}
+      titleTop="My Personal"
+      titleBottom="Justice Dashboard"
+      primaryCtaLabel={t.ctaAsk}
+      primaryCtaPath="/ask/"
+    >
+      {/* Top Account Strip + Quick Counts */}
+      <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#5B2A86] text-white font-display font-bold text-lg flex items-center justify-center">
+            {(user.fullName || user.username).slice(0, 2).toUpperCase()}
+          </div>
+          <div>
+            <h2 className="font-display font-bold text-lg text-[#1E1A24]">
+              {user.fullName || user.username}
+            </h2>
+            <div className="text-xs text-[#6B6475] flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3 h-3 text-[#5B2A86]" />
+                {user.district || 'Uganda'}
+                {user.town ? ` · ${user.town}` : ''}
+              </span>
+              <span>&middot;</span>
+              <span>{user.preferredLanguage}</span>
+              <span>&middot;</span>
+              <span className="font-semibold text-[#5B2A86]">{user.role}</span>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void logout().then(() => onNavigate('/'))}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#E4D9F2] hover:border-[#8A1F11] text-[#1E1A24] px-4 py-2 text-xs font-bold cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          {t.auth.logoutBtn}
+        </button>
+      </section>
+
+      {dashMessage && (
+        <div className="rounded-2xl bg-[#E8F5EE] border border-[#2E7D4F]/30 text-[#2E7D4F] p-3.5 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          {dashMessage}
+        </div>
+      )}
+
+      {/* Bento Summary Row */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {[
+          { id: 'guidance', label: 'Saved Guides', count: savedGuidance.length, icon: BookOpen },
+          { id: 'providers', label: 'Saved Lawyers', count: savedProviders.length, icon: Bookmark },
+          { id: 'referrals', label: 'Referrals', count: referrals.length, icon: Scale },
+          { id: 'assessments', label: 'Family Plans', count: assessments.length, icon: HeartHandshake },
+          { id: 'chats', label: 'AI History', count: conversations.length, icon: MessageSquareText },
+          { id: 'cases', label: 'Cases', count: cases.length, icon: FileText },
+        ].map((card) => {
+          const Icon = card.icon;
+          const active = dashTab === card.id;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => setDashTab(card.id as typeof dashTab)}
+              className={`text-left rounded-2xl p-3.5 border transition-all cursor-pointer ${
+                active
+                  ? 'bg-[#5B2A86] text-white border-[#5B2A86]'
+                  : 'bg-white text-[#1E1A24] border-[#E4D9F2] hover:border-[#5B2A86]'
+              }`}
+            >
+              <Icon className={`w-4 h-4 ${active ? 'text-[#E4D9F2]' : 'text-[#5B2A86]'}`} />
+              <div className="font-display text-2xl font-bold mt-1">{card.count}</div>
+              <div className={`text-[11px] font-semibold ${active ? 'text-white/90' : 'text-[#6B6475]'}`}>
+                {card.label}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Tab Selector incl. Profile Settings */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'guidance', label: 'Saved Guidance' },
+          { id: 'providers', label: 'Saved Providers' },
+          { id: 'referrals', label: 'My Referrals' },
+          { id: 'assessments', label: 'Family Assessments' },
+          { id: 'chats', label: 'AI Conversations' },
+          { id: 'cases', label: 'Reported Cases' },
+          { id: 'profile', label: 'Profile, Residence & Language' },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setDashTab(tab.id as typeof dashTab)}
+            className={`rounded-full px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              dashTab === tab.id
+                ? 'bg-[#1E1A24] text-white'
+                : 'bg-white border border-[#E4D9F2] text-[#4A4453]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {dashLoading ? (
+        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+          Loading your records...
+        </div>
+      ) : (
+        <>
+          {dashTab === 'guidance' && (
+            <section className="space-y-3">
+              {savedGuidance.length === 0 ? (
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                  No saved legal guidance yet. Ask HakiConnect AI about an arrest or legal topic and
+                  click <strong>Save Guidance</strong>.
+                </div>
+              ) : (
+                savedGuidance.map((g) => (
+                  <div
+                    key={g.id}
+                    className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-display font-bold text-sm text-[#1E1A24]">{g.title}</div>
+                        <div className="text-[11px] text-[#6B6475]">
+                          {g.language} &middot; {new Date(g.createdAt).toLocaleDateString()}
+                        </div>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => printGuidancePdf(g)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#F3EEF9] text-[#5B2A86] px-3 py-1 text-[11px] font-bold cursor-pointer"
+                        >
+                          <Printer className="w-3 h-3" />
+                          PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await fetch(`/api/saved/guidance/${encodeURIComponent(g.id)}`, {
+                              method: 'DELETE',
+                            });
+                            await loadDashboard();
+                          }}
+                          className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
+                          title="Delete guidance"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-[#4A4453] whitespace-pre-line line-clamp-4">
+                      {g.summary}
+                    </p>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+
+          {dashTab === 'providers' && (
+            <section className="space-y-3">
+              {savedProviders.length === 0 ? (
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                  No bookmarked lawyers or legal aid clinics yet. Browse the Directory to save
+                  providers for quick access.
+                </div>
+              ) : (
+                savedProviders.map((sp) => (
+                  <div
+                    key={sp.id}
+                    className="rounded-2xl bg-white border border-[#E4D9F2] p-4 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="font-bold text-sm text-[#1E1A24]">{sp.providerName}</div>
+                      <div className="text-xs text-[#6B6475]">{sp.district}</div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('/directory/')}
+                        className="rounded-full bg-[#F3EEF9] text-[#5B2A86] px-3 py-1.5 text-xs font-bold cursor-pointer"
+                      >
+                        View in Directory
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/saved/providers/${encodeURIComponent(sp.providerId)}`, {
+                            method: 'DELETE',
+                          });
+                          await loadDashboard();
+                        }}
+                        className="rounded-full border border-[#E4D9F2] px-2.5 py-1.5 text-xs text-[#8A1F11] cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+
+          {dashTab === 'referrals' && (
+            <section className="space-y-3">
+              {referrals.length === 0 ? (
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                  You have not requested a legal referral yet.
+                </div>
+              ) : (
+                referrals.map((r) => (
+                  <div
+                    key={r.id}
+                    className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-display font-bold text-sm text-[#1E1A24]">
+                        {r.providerName}{' '}
+                        <span className="text-xs font-normal text-[#6B6475]">({r.id})</span>
+                      </div>
+                      <span className="rounded-full bg-[#F3EEF9] text-[#5B2A86] px-3 py-1 text-xs font-bold">
+                        {r.status}
+                      </span>
+                    </div>
+                    <div className="text-xs text-[#6B6475]">
+                      {r.specialty} &middot; {r.district}
+                    </div>
+                    <p className="text-xs text-[#4A4453] bg-[#FAF8FD] p-3 rounded-xl border border-[#E4D9F2]">
+                      <strong>Referral Instructions:</strong> {r.instructions}
+                    </p>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+
+          {dashTab === 'assessments' && (
+            <section className="space-y-3">
+              {assessments.length === 0 ? (
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                  No family needs assessments saved yet. Complete one on the Family Support page.
+                </div>
+              ) : (
+                assessments.map((a) => (
+                  <div
+                    key={a.id}
+                    className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-display font-bold text-sm text-[#1E1A24]">
+                          Family Plan ({a.dependentChildren} children · {a.district})
+                        </div>
+                        <div className="text-xs text-[#6B6475]">
+                          {a.lostPrimaryIncome ? 'Primary income lost · ' : ''}
+                          {a.primaryEarnerUnavailable ? 'Earner unavailable · ' : ''}
+                          {a.pathways.length} support pathways matched
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/assessments/${encodeURIComponent(a.id)}`, {
+                            method: 'DELETE',
+                          });
+                          await deleteAssessmentFromFirestore(a.id).catch(() => undefined);
+                          await loadDashboard();
+                        }}
+                        className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
+                        title="Delete assessment"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {a.pathways.map((p, idx) => (
+                        <div
+                          key={`${a.id}-${idx}`}
+                          className="rounded-xl bg-[#FAF8FD] border border-[#E4D9F2] p-3 text-xs"
+                        >
+                          <div className="text-[10px] font-bold uppercase text-[#5B2A86]">
+                            {p.category}
+                          </div>
+                          <div className="font-bold text-[#1E1A24] mt-0.5">{p.title}</div>
+                          <div className="text-[#6B6475] mt-0.5">
+                            {p.organization} ({p.contact})
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+
+          {dashTab === 'chats' && (
+            <section className="space-y-3">
+              {conversations.length === 0 ? (
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                  No past AI consultations recorded yet.
+                </div>
+              ) : (
+                conversations.map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-2xl bg-white border border-[#E4D9F2] p-4 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="font-bold text-sm text-[#1E1A24]">{c.title}</div>
+                      <div className="text-xs text-[#6B6475]">
+                        {c.language} &middot; {c.messages.length} messages &middot;{' '}
+                        {new Date(c.updatedAt).toLocaleDateString()}
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sessionStorage.setItem('hakiChatMessages', JSON.stringify(c.messages));
+                          sessionStorage.setItem('hakiConversationId', c.id);
+                          onNavigate('/ask/');
+                        }}
+                        className="rounded-full bg-[#5B2A86] text-white px-3.5 py-1.5 text-xs font-bold cursor-pointer"
+                      >
+                        Resume Chat
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/conversations/${encodeURIComponent(c.id)}`, {
+                            method: 'DELETE',
+                          });
+                          await loadDashboard();
+                        }}
+                        className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+
+          {dashTab === 'cases' && (
+            <section className="space-y-3">
+              {cases.length === 0 ? (
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                  No cases reported yet. Use Report Case to submit a Local Council / Police report.
+                </div>
+              ) : (
+                cases.map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-2xl bg-white border border-[#E4D9F2] p-4 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="font-display font-bold text-sm text-[#5B2A86]">
+                        {c.caseNumber} &middot; {c.disputeType}
+                      </div>
+                      <div className="text-xs text-[#6B6475]">
+                        {c.place} &middot; Routed to {c.councilLevel} &middot; {c.status}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await fetch(`/api/cases/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
+                        await loadDashboard();
+                      }}
+                      className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
+                      title="Delete case"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+
+          {dashTab === 'profile' && (
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 max-w-2xl space-y-4">
+              <div className="flex items-center gap-2 font-display font-bold text-base text-[#1E1A24]">
+                <UserIcon className="w-4 h-4 text-[#5B2A86]" />
+                Account Profile, Uganda Residence &amp; Language Settings
+              </div>
+              <form onSubmit={saveProfileSettings} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.fullNameLabel}</label>
+                  <input
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1 flex items-center gap-1">
+                    <Phone className="w-3 h-3" /> {t.auth.phoneLabel}
+                  </label>
+                  <input
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.districtLabel}</label>
+                  <select
+                    value={editDistrict}
+                    onChange={(e) => setEditDistrict(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  >
+                    {UGANDA_DISTRICTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.townLabel}</label>
+                  <input
+                    value={editTown}
+                    onChange={(e) => setEditTown(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">Village / Cell / LC1</label>
+                  <input
+                    value={editVillage}
+                    onChange={(e) => setEditVillage(e.target.value)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold mb-1">{t.auth.languageLabel}</label>
+                  <select
+                    value={editLang}
+                    onChange={(e) => setEditLang(e.target.value as AppLanguage)}
+                    className="w-full rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm"
+                  >
+                    <option value="English">English</option>
+                    <option value="Luganda">Luganda</option>
+                    <option value="Kiswahili">Kiswahili</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2 pt-2">
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-6 py-2.5 text-xs font-bold cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    Save Profile &amp; Language Permanently
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+        </>
+      )}
+    </AppShell>
   );
 }

@@ -7,6 +7,32 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import express from 'express';
 import multer from 'multer';
+import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
+import {
+  INITIAL_PROVIDERS,
+  LEGAL_LIBRARY,
+  OFFICIAL_HELPLINES,
+  POLICE_BOND_VS_COURT_BAIL,
+  VERIFIED_INSTITUTIONS,
+  evaluateFamilyPathways,
+} from './src/data/legalCorpus.ts';
+import type {
+  AppLanguage,
+  AuditLogEntry,
+  CaseItem,
+  ErrorReportItem,
+  FamilyAssessmentInput,
+  FamilyAssessmentRecord,
+  LegalProvider,
+  LegalResourceTopic,
+  NotificationItem,
+  PublicInstitution,
+  ReferralRequest,
+  SavedConversation,
+  SavedGuidanceItem,
+  UserRole,
+  VerificationStatus,
+} from './src/types.ts';
 
 dotenv.config();
 
@@ -14,11 +40,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const DATA_DIR = path.resolve(__dirname, '.data');
+const PRIVATE_CERTS_DIR = path.join(DATA_DIR, 'private_certs');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const SECRET_FILE = path.join(DATA_DIR, 'secret.txt');
 
+const ADMIN_EMAIL = 'anthonybyamukama111@gmail.com';
+
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+if (!fs.existsSync(PRIVATE_CERTS_DIR)) {
+  fs.mkdirSync(PRIVATE_CERTS_DIR, { recursive: true });
 }
 
 function getSessionSecret(): string {
@@ -37,46 +69,181 @@ const SESSION_SECRET = getSessionSecret();
 
 interface UserRecord {
   id: string;
+  firebaseUid?: string;
   username: string;
+  fullName?: string;
+  email?: string;
+  emailVerified?: boolean;
+  phone?: string;
+  phoneVerified?: boolean;
+  district?: string;
+  town?: string;
+  village?: string;
+  preferredLanguage: AppLanguage;
+  role: UserRole;
+  authProvider: 'google' | 'email' | 'phone';
   passwordHash: string;
   salt: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
-interface CaseRecord {
-  id: string;
-  caseNumber: string;
+interface StoredCaseRecord extends CaseItem {
   userId: string | null;
   guestToken: string | null;
-  lat: string;
-  lng: string;
-  place: string;
-  disputeType: string;
-  description: string;
+}
+
+interface SavedProviderBookmark {
+  id: string;
+  userId: string;
+  providerId: string;
+  providerName: string;
+  district: string;
+  createdAt: string;
+}
+
+interface StoredGuidanceRecord extends SavedGuidanceItem {
+  userId: string;
+}
+
+interface StoredConversationRecord extends SavedConversation {
+  userId: string;
+}
+
+interface OtpChallenge {
   phone: string;
-  councilLevel: string;
-  status: string;
+  codeHash: string;
+  salt: string;
+  expiresAt: number;
+  attempts: number;
+}
+
+interface ResetChallenge {
+  email: string;
+  tokenHash: string;
+  expiresAt: number;
+}
+
+interface SystemErrorLog {
+  id: string;
+  route: string;
+  message: string;
   createdAt: string;
 }
 
 interface Database {
   users: UserRecord[];
-  cases: CaseRecord[];
+  cases: StoredCaseRecord[];
+  providers: LegalProvider[];
+  institutions: PublicInstitution[];
+  legalTopics: LegalResourceTopic[];
+  referrals: ReferralRequest[];
+  assessments: FamilyAssessmentRecord[];
+  savedGuidance: StoredGuidanceRecord[];
+  savedProviders: SavedProviderBookmark[];
+  conversations: StoredConversationRecord[];
+  notifications: NotificationItem[];
+  errorReports: ErrorReportItem[];
+  auditLogs: AuditLogEntry[];
+  systemErrors: SystemErrorLog[];
+  otpChallenges: OtpChallenge[];
+  resetChallenges: ResetChallenge[];
+}
+
+function sanitizeText(val: unknown, maxLen = 4000): string {
+  return String(val ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function normalizePhone(raw: string): string {
+  const digits = raw.replace(/[^\d+]/g, '');
+  if (digits.startsWith('07') || digits.startsWith('03') || digits.startsWith('04')) {
+    return `+256${digits.slice(1)}`;
+  }
+  if (digits.startsWith('256')) {
+    return `+${digits}`;
+  }
+  return digits;
 }
 
 function readDb(): Database {
+  const defaults: Database = {
+    users: [],
+    cases: [],
+    providers: [...INITIAL_PROVIDERS],
+    institutions: [...VERIFIED_INSTITUTIONS],
+    legalTopics: [...LEGAL_LIBRARY],
+    referrals: [],
+    assessments: [],
+    savedGuidance: [],
+    savedProviders: [],
+    conversations: [],
+    notifications: [],
+    errorReports: [],
+    auditLogs: [],
+    systemErrors: [],
+    otpChallenges: [],
+    resetChallenges: [],
+  };
+
   if (!fs.existsSync(DB_FILE)) {
-    return { users: [], cases: [] };
+    return defaults;
   }
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<Database>;
+    const migratedUsers: UserRecord[] = Array.isArray(parsed.users)
+      ? parsed.users.map((u) => ({
+          ...u,
+          preferredLanguage:
+            u.preferredLanguage === 'Luganda' || u.preferredLanguage === 'Kiswahili'
+              ? u.preferredLanguage
+              : 'English',
+          role: u.role || 'general_user',
+          authProvider: u.authProvider || 'email',
+        }))
+      : [];
+
+    const existingProviders = Array.isArray(parsed.providers) && parsed.providers.length > 0
+      ? parsed.providers
+      : [...INITIAL_PROVIDERS];
+    // Ensure baseline verified orgs are present if DB existed from Phase 1
+    const providerIds = new Set(existingProviders.map((p) => p.id));
+    for (const seed of INITIAL_PROVIDERS) {
+      if (!providerIds.has(seed.id)) existingProviders.push(seed);
+    }
+
+    const existingInstitutions = Array.isArray(parsed.institutions) && parsed.institutions.length > 0
+      ? parsed.institutions
+      : [...VERIFIED_INSTITUTIONS];
+
+    const existingTopics = Array.isArray(parsed.legalTopics) && parsed.legalTopics.length > 0
+      ? parsed.legalTopics
+      : [...LEGAL_LIBRARY];
+
     return {
-      users: Array.isArray(parsed.users) ? parsed.users : [],
+      users: migratedUsers,
       cases: Array.isArray(parsed.cases) ? parsed.cases : [],
+      providers: existingProviders,
+      institutions: existingInstitutions,
+      legalTopics: existingTopics,
+      referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
+      assessments: Array.isArray(parsed.assessments) ? parsed.assessments : [],
+      savedGuidance: Array.isArray(parsed.savedGuidance) ? parsed.savedGuidance : [],
+      savedProviders: Array.isArray(parsed.savedProviders) ? parsed.savedProviders : [],
+      conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
+      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+      errorReports: Array.isArray(parsed.errorReports) ? parsed.errorReports : [],
+      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      systemErrors: Array.isArray(parsed.systemErrors) ? parsed.systemErrors : [],
+      otpChallenges: Array.isArray(parsed.otpChallenges) ? parsed.otpChallenges : [],
+      resetChallenges: Array.isArray(parsed.resetChallenges) ? parsed.resetChallenges : [],
     };
   } catch {
-    return { users: [], cases: [] };
+    return defaults;
   }
 }
 
@@ -84,14 +251,15 @@ function writeDb(db: Database): void {
   fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
 }
 
-function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
+function hashSecret(secret: string, salt?: string): { hash: string; salt: string } {
   const actualSalt = salt || crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, actualSalt, 64).toString('hex');
+  const hash = crypto.scryptSync(secret, actualSalt, 64).toString('hex');
   return { hash, salt: actualSalt };
 }
 
-function verifyPassword(password: string, hash: string, salt: string): boolean {
-  const candidate = crypto.scryptSync(password, salt, 64);
+function verifySecret(secret: string, hash: string, salt: string): boolean {
+  if (!hash || !salt) return false;
+  const candidate = crypto.scryptSync(secret, salt, 64);
   const stored = Buffer.from(hash, 'hex');
   if (candidate.length !== stored.length) return false;
   return crypto.timingSafeEqual(candidate, stored);
@@ -120,9 +288,91 @@ function verifyToken<T>(token: string | undefined): T | null {
   }
 }
 
+function toPublicUser(u: UserRecord) {
+  return {
+    id: u.id,
+    username: u.username,
+    fullName: u.fullName || '',
+    email: u.email || '',
+    emailVerified: Boolean(u.emailVerified),
+    phone: u.phone || '',
+    phoneVerified: Boolean(u.phoneVerified),
+    district: u.district || '',
+    town: u.town || '',
+    village: u.village || '',
+    preferredLanguage: u.preferredLanguage || 'English',
+    role: u.role || 'general_user',
+    authProvider: u.authProvider || 'email',
+    createdAt: u.createdAt,
+  };
+}
+
+function addAuditLog(
+  db: Database,
+  actor: { id: string; email?: string; username?: string },
+  action: string,
+  targetType: string,
+  targetId: string,
+  details: string
+) {
+  db.auditLogs.unshift({
+    id: crypto.randomUUID(),
+    actorId: actor.id,
+    actorEmail: actor.email || actor.username || 'system',
+    action,
+    targetType,
+    targetId,
+    details,
+    createdAt: new Date().toISOString(),
+  });
+  db.auditLogs = db.auditLogs.slice(0, 500);
+}
+
+function addNotification(
+  db: Database,
+  userId: string,
+  title: string,
+  body: string,
+  linkPath?: string
+) {
+  db.notifications.unshift({
+    id: crypto.randomUUID(),
+    userId,
+    title,
+    body,
+    read: false,
+    linkPath,
+    createdAt: new Date().toISOString(),
+  });
+  db.notifications = db.notifications.slice(0, 1000);
+}
+
+// Simple sliding-window rate limiter
+const rateBuckets = new Map<string, number[]>();
+function rateLimit(keyPrefix: string, maxReq: number, windowMs: number): express.RequestHandler {
+  return (req, res, next) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const key = `${keyPrefix}:${ip}`;
+    const now = Date.now();
+    const recent = (rateBuckets.get(key) || []).filter((t) => now - t < windowMs);
+    if (recent.length >= maxReq) {
+      res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' });
+      return;
+    }
+    recent.push(now);
+    rateBuckets.set(key, recent);
+    next();
+  };
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+const certUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
 });
 
 const ai = new GoogleGenAI({
@@ -142,10 +392,13 @@ const COOKIE_OPTIONS = {
 };
 
 function getAuthenticatedUser(req: express.Request): UserRecord | null {
-  const payload = verifyToken<{ userId: string }>(req.cookies?.haki_session);
-  if (!payload?.userId) return null;
-  const db = readDb();
-  return db.users.find((u) => u.id === payload.userId) ?? null;
+  const cookieToken = req.cookies?.haki_session;
+  const payload = verifyToken<{ userId: string }>(cookieToken);
+  if (payload?.userId) {
+    const db = readDb();
+    return db.users.find((u) => u.id === payload.userId) ?? null;
+  }
+  return null;
 }
 
 function getOrSetGuestToken(req: express.Request, res: express.Response): string {
@@ -158,24 +411,192 @@ function getOrSetGuestToken(req: express.Request, res: express.Response): string
   return token;
 }
 
+async function verifyFirebaseIdToken(idToken: string): Promise<{
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  displayName: string;
+  providerId: string;
+} | null> {
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${firebaseConfig.apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      users?: Array<{
+        localId: string;
+        email?: string;
+        emailVerified?: boolean;
+        displayName?: string;
+        providerUserInfo?: Array<{ providerId?: string }>;
+      }>;
+    };
+    const u = data.users?.[0];
+    if (!u?.localId) return null;
+    return {
+      uid: u.localId,
+      email: u.email || '',
+      emailVerified: Boolean(u.emailVerified),
+      displayName: u.displayName || '',
+      providerId: u.providerUserInfo?.[0]?.providerId || 'google.com',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildUgandanLegalSystemPrompt(language: string): string {
+  const corpusSummary = LEGAL_LIBRARY.map(
+    (t) =>
+      `- ${t.title} (${t.actCitation}): ${t.keyProvisions.map((k) => `${k.section}: ${k.plainEnglish}`).join(' | ')}`
+  ).join('\n');
+
+  return [
+    'You are HakiConnect, a warm, empathetic, crystal-clear Ugandan legal information assistant. Your motto is "Justice closer to home."',
+    `Respond exclusively in ${language}. If ${language} is Luganda, Kiswahili, Runyankole, Acholi, or Lusoga, write naturally in everyday language ordinary Ugandans understand, keeping key Ugandan legal terms clear (e.g., Police Bond, Court Bail, LC1 Chairperson).`,
+    'GROUNDED UGANDAN STATUTORY CORPUS (ONLY cite provisions below or verified Constitution/Acts; NEVER invent section numbers, court cases, or fake NGO phone numbers):',
+    corpusSummary,
+    'CRITICAL DISTINCTION — NEVER CONFUSE POLICE BOND AND COURT BAIL:',
+    '- Police Bond (Criminal Procedure Code Act S.17, Police Act S.25): Granted FREE OF CHARGE at the police station by the Officer in Charge before a court appearance. Paying money for police bond is unlawful bribery.',
+    '- Court Bail (Constitution Art. 23(6), 2022 Bail Guidelines LN 8 of 2022): Granted by a Magistrate or High Court Judge AFTER formal charges are read in court; requires fixed abode (LC1 letter), National IDs, and substantial sureties; any cash security is paid ONLY via official court receipt and refunded within 30 days after case disposal.',
+    'IF A USER DESCRIBES ARREST OR DETENTION OF A FAMILY MEMBER OR SELF, ALWAYS COVER ALL 10 KEY POINTS CLEARLY:',
+    '1. Arrest & detention rights (Art. 23); 2. Legal basis / reasons for arrest in understood language (Art. 23(3)); 3. Access to a lawyer (Art. 23(3),(5)); 4. Communication & visits with family & doctor (Art. 23(5)); 5. Police Bond (free at station); 6. Court Bail (before court, LC1 letter + sureties National IDs + 2022 Bail Guidelines); 7. 48-hour constitutional rule to be brought before court (Art. 23(4)); 8. What happens after charging (plea, remand limits 60/180 days Art. 23(6)(b)-(c)); 9. How to contact free legal aid (LASPNET 0800 100 155, Justice Centres Uganda 0800 100 210, ULS Legal Aid Project 0800 200 123, FIDA Uganda 0800 111 511); 10. Lawful practical actions family can take now (record SD reference number, obtain LC1 letter, prepare 2 sureties with NINs, bring medication).',
+    'SAFETY & CRISIS TRIAGE: If user mentions immediate violence, torture, domestic violence, child abuse, or emergency danger, put urgent action first: Police 999 / 112, Sauti 116 (24/7 toll-free child & GBV), FIDA Uganda 0800 111 511.',
+    'Format in clean short paragraphs and numbered checklists easy to read on mobile. Cite the specific Ugandan statute/article at the end of relevant points.',
+    'End with a brief one-sentence note that this is general legal information grounded in Ugandan law, not formal legal advice from an advocate.',
+  ].join('\n\n');
+}
+
+function linkGuestCasesToUser(db: Database, guestToken: string | undefined, userId: string): boolean {
+  if (!guestToken) return false;
+  let updated = false;
+  for (const c of db.cases) {
+    if (!c.userId && c.guestToken === guestToken) {
+      c.userId = userId;
+      updated = true;
+    }
+  }
+  return updated;
+}
+
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
 
+  // ==================== AUTH ROUTES ====================
   app.get('/api/auth/me', (req, res) => {
     const user = getAuthenticatedUser(req);
-    res.json({ user: user ? { id: user.id, username: user.username } : null });
+    res.json({ user: user ? toPublicUser(user) : null });
   });
 
-  app.post('/api/auth/signup', (req, res) => {
-    const username = String(req.body?.username ?? '').trim();
+  app.post('/api/auth/firebase', rateLimit('auth', 30, 60000), async (req, res) => {
+    try {
+      const idToken = sanitizeText(req.body?.idToken, 4096);
+      const requestedLang = sanitizeText(req.body?.preferredLanguage, 40) as AppLanguage;
+      if (!idToken) {
+        res.status(400).json({ error: 'Missing Firebase ID token.' });
+        return;
+      }
+      const verified = await verifyFirebaseIdToken(idToken);
+      if (!verified) {
+        res.status(401).json({ error: 'Could not verify Google / Firebase sign-in token.' });
+        return;
+      }
+
+      const db = readDb();
+      let user = db.users.find(
+        (u) =>
+          u.firebaseUid === verified.uid ||
+          (verified.email && u.email?.toLowerCase() === verified.email.toLowerCase())
+      );
+
+      const isRootAdmin =
+        verified.email.toLowerCase() === ADMIN_EMAIL && verified.emailVerified;
+
+      if (!user) {
+        const baseName =
+          verified.displayName ||
+          (verified.email ? verified.email.split('@')[0] : `user_${verified.uid.slice(0, 6)}`);
+        let username = baseName.replace(/[^a-zA-Z0-9_.\- ]/g, '').trim() || 'Citizen';
+        if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+          username = `${username}_${verified.uid.slice(0, 4)}`;
+        }
+        user = {
+          id: verified.uid,
+          firebaseUid: verified.uid,
+          username,
+          fullName: verified.displayName || username,
+          email: verified.email,
+          emailVerified: verified.emailVerified,
+          preferredLanguage:
+            requestedLang === 'Luganda' || requestedLang === 'Kiswahili' ? requestedLang : 'English',
+          role: isRootAdmin ? 'admin' : 'general_user',
+          authProvider: verified.providerId.includes('google') ? 'google' : 'email',
+          passwordHash: '',
+          salt: '',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        db.users.push(user);
+      } else {
+        user.firebaseUid = verified.uid;
+        if (verified.email) user.email = verified.email;
+        user.emailVerified = verified.emailVerified || user.emailVerified;
+        if (verified.displayName && !user.fullName) user.fullName = verified.displayName;
+        if (isRootAdmin) user.role = 'admin';
+        user.updatedAt = new Date().toISOString();
+      }
+
+      linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id);
+      writeDb(db);
+
+      res.cookie('haki_session', signToken({ userId: user.id }), COOKIE_OPTIONS);
+      res.json({ user: toPublicUser(user) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Firebase auth sync failed.' });
+    }
+  });
+
+  app.post('/api/auth/signup', rateLimit('auth', 20, 60000), (req, res) => {
+    const username = sanitizeText(req.body?.username, 80);
+    const email = sanitizeText(req.body?.email, 160).toLowerCase();
+    const fullName = sanitizeText(req.body?.fullName, 120);
+    const phoneRaw = sanitizeText(req.body?.phone, 32);
+    const phone = phoneRaw ? normalizePhone(phoneRaw) : '';
+    const district = sanitizeText(req.body?.district, 80);
+    const town = sanitizeText(req.body?.town, 80);
+    const village = sanitizeText(req.body?.village, 80);
+    const preferredLanguage = (['English', 'Luganda', 'Kiswahili'].includes(req.body?.preferredLanguage)
+      ? req.body.preferredLanguage
+      : 'English') as AppLanguage;
+    const requestedRole = sanitizeText(req.body?.role, 40) as UserRole;
+    const allowedSelfRoles: UserRole[] = [
+      'general_user',
+      'lawyer',
+      'law_firm',
+      'legal_aid_org',
+      'community_provider',
+    ];
+    const role: UserRole = allowedSelfRoles.includes(requestedRole) ? requestedRole : 'general_user';
+
     const password = String(req.body?.password1 ?? req.body?.password ?? '');
     const password2 = String(req.body?.password2 ?? '');
 
     if (!username || username.length < 2) {
-      res.status(400).json({ error: 'Please enter a valid username.' });
+      res.status(400).json({ error: 'Please enter a valid username or display name.' });
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
       return;
     }
     if (password.length < 8) {
@@ -193,59 +614,283 @@ async function startServer() {
 
     const db = readDb();
     if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
-      res.status(400).json({ error: 'A user with that username already exists.' });
+      res.status(400).json({ error: 'An account with that username already exists.' });
+      return;
+    }
+    if (email && db.users.some((u) => u.email?.toLowerCase() === email)) {
+      res.status(400).json({ error: 'An account with that email address already exists.' });
       return;
     }
 
-    const { hash, salt } = hashPassword(password);
+    const { hash, salt } = hashSecret(password);
+    const now = new Date().toISOString();
     const newUser: UserRecord = {
       id: crypto.randomUUID(),
       username,
+      fullName: fullName || username,
+      email: email || undefined,
+      emailVerified: false,
+      phone: phone || undefined,
+      phoneVerified: false,
+      district,
+      town,
+      village,
+      preferredLanguage,
+      role,
+      authProvider: 'email',
       passwordHash: hash,
       salt,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
     };
     db.users.push(newUser);
-
-    const guestToken = req.cookies?.haki_guest;
-    if (guestToken) {
-      for (const c of db.cases) {
-        if (!c.userId && c.guestToken === guestToken) {
-          c.userId = newUser.id;
-        }
-      }
-    }
-
+    linkGuestCasesToUser(db, req.cookies?.haki_guest, newUser.id);
+    addNotification(
+      db,
+      newUser.id,
+      'Welcome to HakiConnect',
+      'Your account is saved. You can switch languages, explore legal guides, request legal aid referrals, and save your family assessments securely.',
+      '/account/cases/'
+    );
     writeDb(db);
+
     res.cookie('haki_session', signToken({ userId: newUser.id }), COOKIE_OPTIONS);
-    res.json({ user: { id: newUser.id, username: newUser.username } });
+    res.json({ user: toPublicUser(newUser) });
   });
 
-  app.post('/api/auth/login', (req, res) => {
-    const username = String(req.body?.username ?? '').trim();
+  app.post('/api/auth/login', rateLimit('auth', 25, 60000), (req, res) => {
+    const identifier = sanitizeText(req.body?.username ?? req.body?.email, 160).toLowerCase();
     const password = String(req.body?.password ?? '');
 
     const db = readDb();
-    const user = db.users.find((u) => u.username.toLowerCase() === username.toLowerCase());
-    if (!user || !verifyPassword(password, user.passwordHash, user.salt)) {
-      res.status(401).json({ error: 'Please enter a correct username and password.' });
+    const user = db.users.find(
+      (u) =>
+        u.username.toLowerCase() === identifier ||
+        (u.email && u.email.toLowerCase() === identifier) ||
+        (u.phone && normalizePhone(u.phone) === normalizePhone(identifier))
+    );
+    if (!user || !user.passwordHash || !verifySecret(password, user.passwordHash, user.salt)) {
+      res.status(401).json({ error: 'Incorrect email/username or password.' });
       return;
     }
 
-    const guestToken = req.cookies?.haki_guest;
-    if (guestToken) {
-      let updated = false;
-      for (const c of db.cases) {
-        if (!c.userId && c.guestToken === guestToken) {
-          c.userId = user.id;
-          updated = true;
-        }
-      }
-      if (updated) writeDb(db);
+    if (linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id)) {
+      writeDb(db);
+    }
+    res.cookie('haki_session', signToken({ userId: user.id }), COOKIE_OPTIONS);
+    res.json({ user: toPublicUser(user) });
+  });
+
+  app.post('/api/auth/otp/request', rateLimit('otp', 10, 60000), async (req, res) => {
+    const rawPhone = sanitizeText(req.body?.phone, 32);
+    const phone = normalizePhone(rawPhone);
+    if (!phone || phone.length < 10) {
+      res.status(400).json({ error: 'Please enter a valid Ugandan phone number (e.g. 0772 000 000 or +256772000000).' });
+      return;
     }
 
+    const code = String(crypto.randomInt(100000, 999999));
+    const { hash, salt } = hashSecret(code);
+    const db = readDb();
+    db.otpChallenges = db.otpChallenges.filter((c) => c.phone !== phone && c.expiresAt > Date.now());
+    db.otpChallenges.push({
+      phone,
+      codeHash: hash,
+      salt,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      attempts: 0,
+    });
+    writeDb(db);
+
+    if (process.env.SMS_GATEWAY_URL && process.env.SMS_GATEWAY_API_KEY) {
+      try {
+        await fetch(process.env.SMS_GATEWAY_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${process.env.SMS_GATEWAY_API_KEY}`,
+          },
+          body: JSON.stringify({
+            to: phone,
+            message: `Your HakiConnect verification code is ${code}. Valid for 10 minutes.`,
+          }),
+        });
+        res.json({
+          ok: true,
+          phone,
+          deliveryMode: 'sms_gateway',
+          message: `Verification code sent via SMS to ${phone}.`,
+        });
+        return;
+      } catch {
+        // fallback below
+      }
+    }
+
+    res.json({
+      ok: true,
+      phone,
+      deliveryMode: 'sandbox_preview',
+      previewCode: code,
+      message:
+        'Live SMS carrier gateway (SMS_GATEWAY_URL) is not configured in this environment. Use the verification code shown below to complete phone verification.',
+    });
+  });
+
+  app.post('/api/auth/otp/verify', rateLimit('otp-verify', 15, 60000), (req, res) => {
+    const phone = normalizePhone(sanitizeText(req.body?.phone, 32));
+    const code = sanitizeText(req.body?.code, 12);
+    const fullName = sanitizeText(req.body?.fullName, 120);
+    const district = sanitizeText(req.body?.district, 80);
+
+    const db = readDb();
+    const challenge = db.otpChallenges.find((c) => c.phone === phone);
+    if (!challenge || challenge.expiresAt < Date.now()) {
+      res.status(400).json({ error: 'Verification code expired or not found. Please request a new code.' });
+      return;
+    }
+    if (challenge.attempts >= 5) {
+      res.status(429).json({ error: 'Too many failed verification attempts. Please request a new code.' });
+      return;
+    }
+    challenge.attempts += 1;
+    if (!verifySecret(code, challenge.codeHash, challenge.salt)) {
+      writeDb(db);
+      res.status(400).json({ error: 'Invalid verification code. Please check and try again.' });
+      return;
+    }
+
+    db.otpChallenges = db.otpChallenges.filter((c) => c.phone !== phone);
+    let user = db.users.find((u) => u.phone && normalizePhone(u.phone) === phone);
+    if (!user) {
+      const now = new Date().toISOString();
+      user = {
+        id: crypto.randomUUID(),
+        username: fullName || `User_${phone.slice(-4)}`,
+        fullName: fullName || `Phone User ${phone.slice(-4)}`,
+        phone,
+        phoneVerified: true,
+        district,
+        preferredLanguage: 'English',
+        role: 'general_user',
+        authProvider: 'phone',
+        passwordHash: '',
+        salt: '',
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.users.push(user);
+    } else {
+      user.phoneVerified = true;
+      user.updatedAt = new Date().toISOString();
+    }
+    linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id);
+    writeDb(db);
+
     res.cookie('haki_session', signToken({ userId: user.id }), COOKIE_OPTIONS);
-    res.json({ user: { id: user.id, username: user.username } });
+    res.json({ user: toPublicUser(user) });
+  });
+
+  app.post('/api/auth/password-reset/request', rateLimit('reset', 10, 60000), (req, res) => {
+    const email = sanitizeText(req.body?.email, 160).toLowerCase();
+    if (!email || !email.includes('@')) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    const db = readDb();
+    const user = db.users.find((u) => u.email?.toLowerCase() === email);
+    if (!user) {
+      // Do not leak user existence silently, yet allow clean messaging in UI
+      res.json({
+        ok: true,
+        message: 'If an email-password account exists for that address, recovery instructions have been prepared.',
+      });
+      return;
+    }
+    if (user.authProvider === 'google' && !user.passwordHash) {
+      res.json({
+        ok: true,
+        message: 'This account uses Google Sign-In. Please click "Continue with Google" to sign in.',
+      });
+      return;
+    }
+
+    const token = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    db.resetChallenges = db.resetChallenges.filter((r) => r.email !== email && r.expiresAt > Date.now());
+    db.resetChallenges.push({
+      email,
+      tokenHash,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+    });
+    writeDb(db);
+
+    res.json({
+      ok: true,
+      deliveryMode: 'sandbox_preview',
+      previewToken: token,
+      message:
+        'Password reset token generated (outbound SMTP email server is not configured in preview). Use the recovery code below to set a new password.',
+    });
+  });
+
+  app.post('/api/auth/password-reset/confirm', rateLimit('reset-confirm', 15, 60000), (req, res) => {
+    const email = sanitizeText(req.body?.email, 160).toLowerCase();
+    const token = sanitizeText(req.body?.token, 40).toUpperCase();
+    const newPassword = String(req.body?.newPassword ?? '');
+    if (newPassword.length < 8) {
+      res.status(400).json({ error: 'New password must be at least 8 characters long.' });
+      return;
+    }
+    const db = readDb();
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const challenge = db.resetChallenges.find(
+      (r) => r.email === email && r.tokenHash === tokenHash && r.expiresAt > Date.now()
+    );
+    if (!challenge) {
+      res.status(400).json({ error: 'Invalid or expired recovery code.' });
+      return;
+    }
+    const user = db.users.find((u) => u.email?.toLowerCase() === email);
+    if (!user) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    const { hash, salt } = hashSecret(newPassword);
+    user.passwordHash = hash;
+    user.salt = salt;
+    user.updatedAt = new Date().toISOString();
+    db.resetChallenges = db.resetChallenges.filter((r) => r.email !== email);
+    writeDb(db);
+    res.json({ ok: true, message: 'Password updated. You can now sign in with your new password.' });
+  });
+
+  app.patch('/api/auth/profile', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const db = readDb();
+    const target = db.users.find((u) => u.id === user.id);
+    if (!target) {
+      res.status(404).json({ error: 'Account not found.' });
+      return;
+    }
+    if (req.body?.fullName !== undefined) target.fullName = sanitizeText(req.body.fullName, 120);
+    if (req.body?.phone !== undefined) {
+      const p = sanitizeText(req.body.phone, 32);
+      target.phone = p ? normalizePhone(p) : '';
+    }
+    if (req.body?.district !== undefined) target.district = sanitizeText(req.body.district, 80);
+    if (req.body?.town !== undefined) target.town = sanitizeText(req.body.town, 80);
+    if (req.body?.village !== undefined) target.village = sanitizeText(req.body.village, 80);
+    if (['English', 'Luganda', 'Kiswahili'].includes(req.body?.preferredLanguage)) {
+      target.preferredLanguage = req.body.preferredLanguage;
+    }
+    target.updatedAt = new Date().toISOString();
+    writeDb(db);
+    res.json({ user: toPublicUser(target) });
   });
 
   app.post('/api/auth/logout', (_req, res) => {
@@ -253,6 +898,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // ==================== CASES & REPORTING (PRESERVED + ENHANCED) ====================
   app.get('/api/cases', (req, res) => {
     const user = getAuthenticatedUser(req);
     if (!user) {
@@ -261,18 +907,18 @@ async function startServer() {
     }
     const db = readDb();
     const cases = db.cases
-      .filter((c) => c.userId === user.id)
+      .filter((c) => c.userId === user.id || user.role === 'admin')
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     res.json({ cases });
   });
 
   app.post('/api/report', (req, res) => {
-    const lat = String(req.body?.lat ?? '').trim();
-    const lng = String(req.body?.lng ?? '').trim();
-    const place = String(req.body?.place ?? '').trim();
-    const disputeType = String(req.body?.dispute_type ?? '').trim();
-    const description = String(req.body?.description ?? '').trim();
-    const phone = String(req.body?.phone ?? '').trim();
+    const lat = sanitizeText(req.body?.lat, 40);
+    const lng = sanitizeText(req.body?.lng, 40);
+    const place = sanitizeText(req.body?.place, 200);
+    const disputeType = sanitizeText(req.body?.dispute_type, 80);
+    const description = sanitizeText(req.body?.description, 4000);
+    const phone = sanitizeText(req.body?.phone, 32);
     const consent = Boolean(req.body?.consent);
 
     const problems: string[] = [];
@@ -295,7 +941,7 @@ async function startServer() {
     const councilLevel =
       disputeType === 'Violence' || disputeType === 'Theft' ? 'LC1 / Police' : 'LC1';
 
-    const newCase: CaseRecord = {
+    const newCase: StoredCaseRecord = {
       id: crypto.randomUUID(),
       caseNumber,
       userId: user ? user.id : null,
@@ -312,15 +958,72 @@ async function startServer() {
     };
 
     db.cases.push(newCase);
+    if (user) {
+      addNotification(
+        db,
+        user.id,
+        `Case ${caseNumber} submitted`,
+        `Your ${disputeType} report near ${newCase.place} was routed to ${councilLevel}.`,
+        '/account/cases/'
+      );
+    }
     writeDb(db);
 
     res.json({ caseItem: newCase });
   });
 
-  app.post('/api/ask', upload.single('document'), async (req, res) => {
+  app.delete('/api/cases/:id', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const db = readDb();
+    const target = db.cases.find((c) => c.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Case not found' });
+      return;
+    }
+    if (target.userId !== user.id && user.role !== 'admin') {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    db.cases = db.cases.filter((c) => c.id !== req.params.id);
+    writeDb(db);
+    res.json({ ok: true });
+  });
+
+  // ==================== LEGAL KNOWLEDGE & ARREST GUIDE ====================
+  app.get('/api/legal-resources', (req, res) => {
+    const q = sanitizeText(req.query?.q, 120).toLowerCase();
+    const db = readDb();
+    const topics = q
+      ? db.legalTopics.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            t.summary.toLowerCase().includes(q) ||
+            t.actCitation.toLowerCase().includes(q) ||
+            t.keyProvisions.some(
+              (p) =>
+                p.section.toLowerCase().includes(q) ||
+                p.plainEnglish.toLowerCase().includes(q)
+            )
+        )
+      : db.legalTopics;
+
+    res.json({
+      topics,
+      bondVsBail: POLICE_BOND_VS_COURT_BAIL,
+      helplines: OFFICIAL_HELPLINES,
+    });
+  });
+
+  // ==================== CONVERSATIONAL AI ASSISTANT ====================
+  app.post('/api/ask', rateLimit('ask', 30, 60000), upload.single('document'), async (req, res) => {
     try {
-      const question = String(req.body?.question ?? '').trim();
-      const language = String(req.body?.language ?? 'English').trim() || 'English';
+      const question = sanitizeText(req.body?.question, 4000);
+      const language = sanitizeText(req.body?.language || 'English', 40) || 'English';
+      const conversationId = sanitizeText(req.body?.conversationId, 80) || crypto.randomUUID();
       const rawHistory = req.body?.history;
       const file = req.file;
 
@@ -331,7 +1034,7 @@ async function startServer() {
 
       if (!process.env.GEMINI_API_KEY) {
         res.status(500).json({
-          error: 'GEMINI_API_KEY is not configured. Please add it in the Secrets panel.',
+          error: 'AI service is temporarily unavailable because GEMINI_API_KEY is not configured.',
         });
         return;
       }
@@ -346,15 +1049,12 @@ async function startServer() {
         }
       }
 
-      const systemInstruction = [
-        'You are HakiConnect, a warm, clear, accessible legal information assistant built for communities in Uganda.',
-        'Your motto is "Justice closer to home."',
-        `Always respond in ${language}. If the selected language is Luganda, Runyankole, Acholi, Lusoga, or Swahili, write clearly and naturally in that language using everyday terms people understand.`,
-        'Explain Ugandan laws, constitutional rights, Local Council (LC1, LC2, LC3) courts, police procedures, bail rights, land rights, family law, debt/contracts, emergency/accident steps, and patient rights in simple, plain language.',
-        'Use short paragraphs or numbered steps so it is easy to read on a mobile phone.',
-        'When appropriate, remind the user where they can get free or local help (such as their LC1 chairperson/court, the nearest police station, FIDA Uganda on 0800 111 511, LASPNET legal aid on 0800 100 155, or Sauti 116 for children/GBV).',
-        'End with a brief one-sentence note that this is general information, not legal advice.',
-      ].join(' ');
+      const user = getAuthenticatedUser(req);
+      const userContext = user?.district
+        ? `User residence context: District ${user.district}${user.town ? `, ${user.town}` : ''}. `
+        : '';
+
+      const systemInstruction = `${userContext}${buildUgandanLegalSystemPrompt(language)}`;
 
       const contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
       for (const turn of history.slice(-10)) {
@@ -393,30 +1093,1041 @@ async function startServer() {
       currentParts.push({
         text: question || 'Please read and explain this document simply in plain language.',
       });
-
       contents.push({ role: 'user', parts: currentParts });
 
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents,
-        config: {
-          systemInstruction,
-        },
+        config: { systemInstruction },
       });
 
       const answer = response.text?.trim();
       if (!answer) {
-        res.status(502).json({ error: 'Sorry, no answer was returned. Please try again.' });
+        res.status(502).json({ error: 'No answer was returned. Please try again.' });
         return;
       }
 
-      res.json({ answer });
+      const qLower = question.toLowerCase();
+      const crisisAlert =
+        /arrest|detain|police cell|beaten|torture|domestic violence|abused|rape|defilement|suicide|bleeding|danger|threat/i.test(
+          qLower
+        );
+
+      const citations: Array<{ title: string; section: string; pdfUrl?: string; officialUrl?: string }> = [];
+      if (/arrest|detain|bail|bond|police|48 hour|remand|surety/i.test(qLower)) {
+        citations.push({
+          title: '1995 Constitution of Uganda',
+          section: 'Articles 23, 24, 28 & 34',
+          pdfUrl: '/assets/aistudio/1995-constitution_fddc492a.pdf',
+          officialUrl: 'https://ulii.org/akn/ug/act/statute/1995/constitution/eng@2018-01-05',
+        });
+        citations.push({
+          title: '2022 Bail Guidelines (LN 8 of 2022)',
+          section: 'Paras. 5–26 (Police Bond vs Court Bail)',
+          pdfUrl: '/assets/aistudio/BAIL_GUIDELINES_74970380.pdf',
+          officialUrl: 'https://ulii.org/akn/ug/judgment/ugsc/2022/1/eng@2022-07-15',
+        });
+      }
+      if (/land|evict|bibanja|kibanja|spouse|title|boundary/i.test(qLower)) {
+        citations.push({
+          title: 'Land Act (Cap. 236)',
+          section: 'Ss. 2, 27, 29–35, 39–40',
+          pdfUrl: '/assets/aistudio/LAND_ACT_8bc51cd3.pdf',
+        });
+      }
+      if (/domestic|violence|husband|wife|beat|abuse|protection order/i.test(qLower)) {
+        citations.push({
+          title: 'Domestic Violence Act (Cap. 123)',
+          section: 'Ss. 2–14',
+          pdfUrl: '/assets/aistudio/Domestic_Violence_Act_2c9d6c32.pdf',
+        });
+      }
+      if (/inherit|will|widow|estate|succession|died|death/i.test(qLower)) {
+        citations.push({
+          title: 'Succession Act (Cap. 268)',
+          section: 'Ss. 22–23, 30–31',
+          pdfUrl: '/assets/aistudio/SUCCESSION_ACT_627b1602.pdf',
+        });
+      }
+      if (/employ|work|salary|wage|dismiss|fired|maternity|leave|harass/i.test(qLower)) {
+        citations.push({
+          title: 'Employment Act (Cap. 226)',
+          section: 'Ss. 6, 52–56, 64–65C',
+          pdfUrl: '/assets/aistudio/THE_EMPLOYMENT_ACT_d1cc6c37.pdf',
+        });
+      }
+
+      if (user) {
+        const db = readDb();
+        const updatedMsgs = [
+          ...history.map((m, idx) => ({
+            id: `${Date.now()}-${idx}`,
+            role: m.role,
+            text: m.text,
+            fileName: m.fileName,
+          })),
+          {
+            id: `${Date.now()}-u`,
+            role: 'user' as const,
+            text: question || `Document: ${file?.originalname || 'Attachment'}`,
+            fileName: file?.originalname,
+          },
+          {
+            id: `${Date.now()}-b`,
+            role: 'bot' as const,
+            text: answer,
+            citations,
+            crisisAlert,
+          },
+        ];
+        const existingConv = db.conversations.find(
+          (c) => c.id === conversationId && c.userId === user.id
+        );
+        if (existingConv) {
+          existingConv.messages = updatedMsgs;
+          existingConv.language = language;
+          existingConv.updatedAt = new Date().toISOString();
+        } else {
+          db.conversations.unshift({
+            id: conversationId,
+            userId: user.id,
+            title: (question || file?.originalname || 'Legal consultation').slice(0, 120),
+            language,
+            messages: updatedMsgs,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        db.conversations = db.conversations.slice(0, 400);
+        writeDb(db);
+      }
+
+      res.json({ answer, citations, crisisAlert, conversationId });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Something went wrong.';
+      const db = readDb();
+      db.systemErrors.unshift({
+        id: crypto.randomUUID(),
+        route: '/api/ask',
+        message,
+        createdAt: new Date().toISOString(),
+      });
+      db.systemErrors = db.systemErrors.slice(0, 200);
+      writeDb(db);
       res.status(500).json({
         error: `Could not reach HakiConnect AI right now (${message}). Please try again.`,
       });
     }
+  });
+
+  // ==================== LEGAL DIRECTORY & PORTAL ====================
+  app.get('/api/providers', (req, res) => {
+    const q = sanitizeText(req.query?.q, 120).toLowerCase();
+    const district = sanitizeText(req.query?.district, 80).toLowerCase();
+    const specialty = sanitizeText(req.query?.specialty, 80).toLowerCase();
+    const legalAidOnly = req.query?.legalAid === 'true';
+    const verifiedOnly = req.query?.verifiedOnly === 'true';
+
+    const db = readDb();
+    let list = db.providers.map((p) => ({
+      ...p,
+      // Ensure private storage fields are never leaked
+      certificateStorageName: undefined,
+    }));
+
+    if (q) {
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.district.toLowerCase().includes(q) ||
+          p.town.toLowerCase().includes(q) ||
+          p.bio.toLowerCase().includes(q) ||
+          p.specialties.some((s) => s.toLowerCase().includes(q))
+      );
+    }
+    if (district && district !== 'all') {
+      list = list.filter((p) => p.district.toLowerCase().includes(district));
+    }
+    if (specialty && specialty !== 'all') {
+      list = list.filter((p) => p.specialties.some((s) => s.toLowerCase() === specialty));
+    }
+    if (legalAidOnly) {
+      list = list.filter((p) => p.offersLegalAid);
+    }
+    if (verifiedOnly) {
+      list = list.filter((p) => p.verificationStatus === 'Verified');
+    }
+
+    res.json({ providers: list });
+  });
+
+  app.post('/api/providers/register', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in before registering a lawyer, firm, or legal aid profile.' });
+      return;
+    }
+    const name = sanitizeText(req.body?.name, 160);
+    const providerType = ['lawyer', 'law_firm', 'legal_aid_org'].includes(req.body?.providerType)
+      ? req.body.providerType
+      : 'lawyer';
+    const district = sanitizeText(req.body?.district, 80);
+    const town = sanitizeText(req.body?.town, 80);
+    const locationDetails = sanitizeText(req.body?.locationDetails, 240);
+    const specialties = Array.isArray(req.body?.specialties)
+      ? req.body.specialties.slice(0, 10).map((s: unknown) => sanitizeText(s, 60))
+      : [];
+    const offersLegalAid = Boolean(req.body?.offersLegalAid);
+    const proBonoNotes = sanitizeText(req.body?.proBonoNotes, 400);
+    const languages = Array.isArray(req.body?.languages)
+      ? req.body.languages.slice(0, 10).map((l: unknown) => sanitizeText(l, 40))
+      : ['English'];
+    const phone = sanitizeText(req.body?.phone, 40);
+    const email = sanitizeText(req.body?.email, 160);
+    const website = sanitizeText(req.body?.website, 200);
+    const officeHours = sanitizeText(req.body?.officeHours, 120) || 'Mon–Fri 8:30 AM – 5:00 PM';
+    const bio = sanitizeText(req.body?.bio, 1200);
+    const ulsRollNumber = sanitizeText(req.body?.ulsRollNumber, 60);
+
+    if (!name || !district || specialties.length === 0) {
+      res.status(400).json({ error: 'Please provide name, district, and at least one legal specialty.' });
+      return;
+    }
+
+    const db = readDb();
+    // NEVER auto-verify upon registration!
+    const provider: LegalProvider = {
+      id: `prov-${crypto.randomUUID().slice(0, 8)}`,
+      ownerUserId: user.id,
+      name,
+      providerType,
+      district,
+      town: town || district,
+      locationDetails,
+      specialties,
+      offersLegalAid,
+      proBonoNotes,
+      languages,
+      phone,
+      email: email || user.email || '',
+      website,
+      officeHours,
+      bio,
+      ulsRollNumber,
+      verificationStatus: 'Pending verification',
+      verificationSourceNote:
+        'Submitted via Lawyers & Firms Portal — awaiting Administrator & Practising Certificate review.',
+      hasPrivateCertificate: false,
+    };
+
+    db.providers.push(provider);
+    const dbUser = db.users.find((u) => u.id === user.id);
+    if (dbUser && dbUser.role === 'general_user') {
+      dbUser.role = providerType;
+    }
+    addAuditLog(
+      db,
+      user,
+      'PROVIDER_REGISTERED',
+      'provider',
+      provider.id,
+      `${name} registered as ${providerType} with initial status Pending verification.`
+    );
+    addNotification(
+      db,
+      user.id,
+      'Profile submitted for verification',
+      `${name} was created with status "Pending verification". Upload your Practising Certificate so an administrator can review and verify your credentials.`,
+      '/portal/'
+    );
+    writeDb(db);
+
+    res.json({ provider });
+  });
+
+  app.post('/api/providers/:id/certificate', certUpload.single('certificate'), (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const db = readDb();
+    const provider = db.providers.find((p) => p.id === req.params.id);
+    if (!provider) {
+      res.status(404).json({ error: 'Provider profile not found.' });
+      return;
+    }
+    if (provider.ownerUserId !== user.id && user.role !== 'admin') {
+      res.status(403).json({ error: 'You do not have permission to upload certificates for this profile.' });
+      return;
+    }
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ error: 'Please select a practising certificate file (PDF, JPG, or PNG).' });
+      return;
+    }
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!['.pdf', '.jpg', '.jpeg', '.png'].includes(ext)) {
+      res.status(400).json({ error: 'Only PDF, JPG, or PNG certificate files are allowed.' });
+      return;
+    }
+
+    const storageFilename = `${provider.id}-${crypto.randomUUID()}${ext}`;
+    const safePath = path.resolve(PRIVATE_CERTS_DIR, storageFilename);
+    if (!safePath.startsWith(PRIVATE_CERTS_DIR + path.sep)) {
+      res.status(400).json({ error: 'Invalid storage path.' });
+      return;
+    }
+
+    fs.writeFileSync(safePath, file.buffer);
+    provider.hasPrivateCertificate = true;
+    provider.certificateOriginalName = sanitizeText(file.originalname, 120);
+    provider.certificateUploadedAt = new Date().toISOString();
+    provider.certificateExpiryDate = sanitizeText(req.body?.expiryDate, 40) || undefined;
+    if (provider.verificationStatus === 'Pending verification' || provider.verificationStatus === 'Rejected') {
+      provider.verificationStatus = 'Under review';
+    }
+    // Store private filename strictly outside public JSON payloads
+    (provider as LegalProvider & { certificateStorageName?: string }).certificateStorageName = storageFilename;
+
+    addAuditLog(
+      db,
+      user,
+      'CERTIFICATE_UPLOADED',
+      'provider',
+      provider.id,
+      `Private practising certificate uploaded (${provider.certificateOriginalName}).`
+    );
+    writeDb(db);
+
+    res.json({
+      provider: {
+        ...provider,
+        certificateStorageName: undefined,
+      },
+    });
+  });
+
+  // Protected private certificate download: ONLY owning provider or admin!
+  app.get('/api/providers/:id/certificate', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required to access private practising certificates.' });
+      return;
+    }
+    const db = readDb();
+    const provider = db.providers.find((p) => p.id === req.params.id) as
+      | (LegalProvider & { certificateStorageName?: string })
+      | undefined;
+    if (!provider) {
+      res.status(404).json({ error: 'Provider not found.' });
+      return;
+    }
+    if (provider.ownerUserId !== user.id && user.role !== 'admin') {
+      res.status(403).json({
+        error: 'Access denied. Practising certificates are strictly confidential and accessible only to the submitting advocate or platform administrators.',
+      });
+      return;
+    }
+    if (!provider.certificateStorageName) {
+      res.status(404).json({ error: 'No practising certificate file has been uploaded for this profile.' });
+      return;
+    }
+
+    const safePath = path.resolve(PRIVATE_CERTS_DIR, provider.certificateStorageName);
+    if (!safePath.startsWith(PRIVATE_CERTS_DIR + path.sep) || !fs.existsSync(safePath)) {
+      res.status(404).json({ error: 'Certificate file could not be located on secure storage.' });
+      return;
+    }
+
+    addAuditLog(
+      db,
+      user,
+      'PRIVATE_CERTIFICATE_VIEWED',
+      'provider',
+      provider.id,
+      `Authorized download of ${provider.certificateOriginalName || 'certificate'}`
+    );
+    writeDb(db);
+
+    res.download(safePath, provider.certificateOriginalName || 'practising-certificate.pdf');
+  });
+
+  // ==================== REFERRALS ====================
+  app.get('/api/referrals', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const db = readDb();
+    const myProviderIds = new Set(
+      db.providers.filter((p) => p.ownerUserId === user.id).map((p) => p.id)
+    );
+    const referrals = db.referrals
+      .filter((r) => r.userId === user.id || myProviderIds.has(r.providerId) || user.role === 'admin')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    res.json({ referrals });
+  });
+
+  app.post('/api/referrals', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in to request and track a legal referral.' });
+      return;
+    }
+    const providerId = sanitizeText(req.body?.providerId, 128);
+    const specialty = sanitizeText(req.body?.specialty, 80);
+    const summary = sanitizeText(req.body?.summary, 2000);
+    const contactPhone = sanitizeText(req.body?.contactPhone, 40) || user.phone || '';
+    const district = sanitizeText(req.body?.district, 80) || user.district || 'Kampala';
+
+    const db = readDb();
+    const provider = db.providers.find((p) => p.id === providerId);
+    if (!provider) {
+      res.status(404).json({ error: 'Selected legal provider not found.' });
+      return;
+    }
+    if (!summary || summary.length < 5) {
+      res.status(400).json({ error: 'Please briefly describe the help you need.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const instructions = [
+      `1. Call or visit ${provider.name} (${provider.phone || provider.email}) during ${provider.officeHours}.`,
+      `2. Quote your HakiConnect Referral Reference when contacting their intake desk in ${provider.district}.`,
+      '3. Bring your National ID, LC1 letter (especially for arrest/bail sureties), and any police SD number or court summons.',
+      provider.offersLegalAid
+        ? '4. This provider offers free / legal aid assistance for eligible vulnerable persons.'
+        : '4. Confirm consultation fee terms before retaining private counsel.',
+    ].join(' ');
+
+    const referral: ReferralRequest = {
+      id: `REF-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      userId: user.id,
+      providerId: provider.id,
+      providerName: provider.name,
+      specialty: specialty || provider.specialties[0] || 'General legal help',
+      district,
+      summary,
+      contactPhone,
+      status: 'Submitted',
+      instructions,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    db.referrals.unshift(referral);
+    addNotification(
+      db,
+      user.id,
+      `Referral ${referral.id} created`,
+      `Referral sent to ${provider.name}. Contact: ${provider.phone || provider.email}.`,
+      '/account/cases/'
+    );
+    writeDb(db);
+    res.json({ referral });
+  });
+
+  app.patch('/api/referrals/:id', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const db = readDb();
+    const referral = db.referrals.find((r) => r.id === req.params.id);
+    if (!referral) {
+      res.status(404).json({ error: 'Referral not found.' });
+      return;
+    }
+    const provider = db.providers.find((p) => p.id === referral.providerId);
+    const isProviderOwner = provider?.ownerUserId === user.id;
+    if (user.role !== 'admin' && !isProviderOwner && referral.userId !== user.id) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    if ((user.role === 'admin' || isProviderOwner) && req.body?.status) {
+      referral.status = req.body.status;
+      addNotification(
+        db,
+        referral.userId,
+        `Referral ${referral.id} updated`,
+        `Status changed to "${referral.status}" by ${provider?.name || 'Administrator'}.`,
+        '/account/cases/'
+      );
+    }
+    referral.updatedAt = new Date().toISOString();
+    writeDb(db);
+    res.json({ referral });
+  });
+
+  // ==================== FAMILY NEEDS ASSESSMENT & PATHWAYS ====================
+  app.get('/api/assessments', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const db = readDb();
+    const assessments = db.assessments
+      .filter((a) => a.userId === user.id || user.role === 'admin')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    res.json({ assessments });
+  });
+
+  app.post('/api/assessments', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    const input: FamilyAssessmentInput = {
+      dependentChildren: Math.max(0, Math.min(50, Number(req.body?.dependentChildren) || 0)),
+      childrenAgeRanges: sanitizeText(req.body?.childrenAgeRanges, 200),
+      householdIncomeSituation: sanitizeText(req.body?.householdIncomeSituation, 200) || 'Not disclosed',
+      primaryEarnerUnavailable: Boolean(req.body?.primaryEarnerUnavailable),
+      lostPrimaryIncome: Boolean(req.body?.lostPrimaryIncome),
+      immediateFoodNeeds: Boolean(req.body?.immediateFoodNeeds),
+      housingInsecurity: Boolean(req.body?.housingInsecurity),
+      schoolFeesNeeds: Boolean(req.body?.schoolFeesNeeds),
+      medicalNeeds: Boolean(req.body?.medicalNeeds),
+      disabilitySupportNeeds: Boolean(req.body?.disabilitySupportNeeds),
+      urgentSafetyConcerns: Boolean(req.body?.urgentSafetyConcerns),
+      hasCommunitySupport: Boolean(req.body?.hasCommunitySupport),
+      district: sanitizeText(req.body?.district, 80) || user?.district || 'Kampala',
+      town: sanitizeText(req.body?.town, 80) || user?.town || '',
+      situationContext: sanitizeText(req.body?.situationContext, 200),
+      optionalNotes: sanitizeText(req.body?.optionalNotes, 2000),
+    };
+
+    const pathways = evaluateFamilyPathways(input);
+    const record: FamilyAssessmentRecord = {
+      ...input,
+      id: `FA-${crypto.randomUUID().slice(0, 8)}`,
+      userId: user ? user.id : 'guest',
+      pathways,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (user) {
+      const db = readDb();
+      db.assessments.unshift(record);
+      addNotification(
+        db,
+        user.id,
+        'Family support pathways identified',
+        `Matched ${pathways.length} Ugandan welfare, community, economic, and legal support pathways in ${input.district}.`,
+        '/support/'
+      );
+      writeDb(db);
+    }
+
+    res.json({ assessment: record });
+  });
+
+  app.delete('/api/assessments/:id', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const db = readDb();
+    const target = db.assessments.find((a) => a.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Assessment not found.' });
+      return;
+    }
+    if (target.userId !== user.id && user.role !== 'admin') {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    db.assessments = db.assessments.filter((a) => a.id !== req.params.id);
+    writeDb(db);
+    res.json({ ok: true });
+  });
+
+  // ==================== PERSONAL DASHBOARD SAVED ITEMS ====================
+  app.get('/api/saved', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const db = readDb();
+    res.json({
+      savedGuidance: db.savedGuidance.filter((g) => g.userId === user.id),
+      savedProviders: db.savedProviders.filter((p) => p.userId === user.id),
+      conversations: db.conversations.filter((c) => c.userId === user.id),
+      notifications: db.notifications.filter((n) => n.userId === user.id),
+    });
+  });
+
+  app.post('/api/saved/guidance', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in to save legal guidance.' });
+      return;
+    }
+    const title = sanitizeText(req.body?.title, 200);
+    const topicKey = sanitizeText(req.body?.topicKey, 80);
+    const summary = sanitizeText(req.body?.summary, 12000);
+    const language = sanitizeText(req.body?.language, 40) || user.preferredLanguage;
+    if (!title || !summary) {
+      res.status(400).json({ error: 'Missing guidance title or content.' });
+      return;
+    }
+    const db = readDb();
+    const item: StoredGuidanceRecord = {
+      id: `SG-${crypto.randomUUID().slice(0, 8)}`,
+      userId: user.id,
+      title,
+      topicKey,
+      summary,
+      language,
+      createdAt: new Date().toISOString(),
+    };
+    db.savedGuidance.unshift(item);
+    writeDb(db);
+    res.json({ item });
+  });
+
+  app.delete('/api/saved/guidance/:id', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const db = readDb();
+    db.savedGuidance = db.savedGuidance.filter(
+      (g) => !(g.id === req.params.id && (g.userId === user.id || user.role === 'admin'))
+    );
+    writeDb(db);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/saved/providers', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Please sign in to save legal providers.' });
+      return;
+    }
+    const providerId = sanitizeText(req.body?.providerId, 128);
+    const db = readDb();
+    const provider = db.providers.find((p) => p.id === providerId);
+    if (!provider) {
+      res.status(404).json({ error: 'Provider not found.' });
+      return;
+    }
+    const existing = db.savedProviders.find(
+      (s) => s.userId === user.id && s.providerId === providerId
+    );
+    if (existing) {
+      res.json({ item: existing });
+      return;
+    }
+    const item: SavedProviderBookmark = {
+      id: `SP-${crypto.randomUUID().slice(0, 8)}`,
+      userId: user.id,
+      providerId: provider.id,
+      providerName: provider.name,
+      district: provider.district,
+      createdAt: new Date().toISOString(),
+    };
+    db.savedProviders.unshift(item);
+    writeDb(db);
+    res.json({ item });
+  });
+
+  app.delete('/api/saved/providers/:providerId', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const db = readDb();
+    db.savedProviders = db.savedProviders.filter(
+      (s) => !(s.userId === user.id && (s.providerId === req.params.providerId || s.id === req.params.providerId))
+    );
+    writeDb(db);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/conversations/:id', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const db = readDb();
+    db.conversations = db.conversations.filter(
+      (c) => !(c.id === req.params.id && (c.userId === user.id || user.role === 'admin'))
+    );
+    writeDb(db);
+    res.json({ ok: true });
+  });
+
+  app.patch('/api/notifications/:id/read', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const db = readDb();
+    const n = db.notifications.find((item) => item.id === req.params.id && item.userId === user.id);
+    if (n) {
+      n.read = true;
+      writeDb(db);
+    }
+    res.json({ ok: true });
+  });
+
+  // ==================== PLACES / MAP PROXY & VERIFIED INSTITUTIONS ====================
+  app.get('/api/institutions', (req, res) => {
+    const district = sanitizeText(req.query?.district, 80).toLowerCase();
+    const category = sanitizeText(req.query?.category, 60).toLowerCase();
+    const db = readDb();
+    let list = db.institutions;
+    if (district && district !== 'all') {
+      list = list.filter((i) => i.district.toLowerCase().includes(district));
+    }
+    if (category && category !== 'all') {
+      list = list.filter((i) => i.category === category);
+    }
+    res.json({ institutions: list });
+  });
+
+  app.post('/api/places/nearby', rateLimit('places', 30, 60000), async (req, res) => {
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    const queryText = sanitizeText(req.body?.queryText, 120);
+    const category = sanitizeText(req.body?.category, 40) || 'all';
+    const apiKey = process.env.VITE_GOOGLE_MAPS_API_KEY;
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      res.status(400).json({ error: 'Valid latitude and longitude are required.' });
+      return;
+    }
+
+    const db = readDb();
+    // Always include verified Ugandan institutions sorted by distance
+    const distKm = (aLat: number, aLng: number, bLat: number, bLng: number) => {
+      const R = 6371;
+      const dLat = ((bLat - aLat) * Math.PI) / 180;
+      const dLng = ((bLng - aLng) * Math.PI) / 180;
+      const h =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((aLat * Math.PI) / 180) *
+          Math.cos((bLat * Math.PI) / 180) *
+          Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    };
+
+    const verifiedMatches = db.institutions
+      .filter((inst) => (category === 'all' ? true : inst.category === category))
+      .map((inst) => ({
+        id: inst.id,
+        name: inst.name,
+        type: inst.category.replace('_', ' '),
+        address: inst.address,
+        lat: inst.lat,
+        lng: inst.lng,
+        phone: inst.phone,
+        hours: inst.hours,
+        distanceKm: distKm(lat, lng, inst.lat, inst.lng),
+        source: 'Verified Public Institution' as const,
+        notes: inst.notes,
+      }))
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+      .slice(0, 12);
+
+    let googlePlaces: Array<{
+      id: string;
+      name: string;
+      type: string;
+      address: string;
+      lat: number;
+      lng: number;
+      phone?: string;
+      distanceKm: number;
+      source: 'Google Maps Places Result';
+      googleMapsUri?: string;
+    }> = [];
+    let quotaExceeded = false;
+
+    if (apiKey) {
+      try {
+        const textQuery =
+          queryText ||
+          (category === 'police_station'
+            ? 'police station'
+            : category === 'court'
+              ? 'courthouse magistrate court'
+              : category === 'legal_aid'
+                ? 'legal aid lawyer law firm'
+                : category === 'lc_office'
+                  ? 'local council sub county office'
+                  : 'police station OR courthouse OR local government office');
+
+        const gmpRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': apiKey,
+            'X-Goog-FieldMask':
+              'places.id,places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName,places.nationalPhoneNumber,places.googleMapsUri',
+            'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+          },
+          body: JSON.stringify({
+            textQuery,
+            regionCode: 'UG',
+            languageCode: 'en',
+            maxResultCount: 12,
+            locationBias: {
+              circle: {
+                center: { latitude: lat, longitude: lng },
+                radius: 15000.0,
+              },
+            },
+          }),
+        });
+
+        if (gmpRes.status === 429) {
+          quotaExceeded = true;
+        } else if (gmpRes.ok) {
+          const gmpData = (await gmpRes.json()) as {
+            places?: Array<{
+              id?: string;
+              displayName?: { text?: string };
+              formattedAddress?: string;
+              location?: { latitude?: number; longitude?: number };
+              primaryTypeDisplayName?: { text?: string };
+              nationalPhoneNumber?: string;
+              googleMapsUri?: string;
+            }>;
+          };
+          googlePlaces = (gmpData.places || [])
+            .filter((p) => typeof p.location?.latitude === 'number' && typeof p.location?.longitude === 'number')
+            .map((p) => ({
+              id: p.id || crypto.randomUUID(),
+              name: p.displayName?.text || 'Nearby Office',
+              type: p.primaryTypeDisplayName?.text || 'Public / Legal Service',
+              address: p.formattedAddress || 'Uganda',
+              lat: p.location!.latitude!,
+              lng: p.location!.longitude!,
+              phone: p.nationalPhoneNumber,
+              distanceKm: distKm(lat, lng, p.location!.latitude!, p.location!.longitude!),
+              source: 'Google Maps Places Result' as const,
+              googleMapsUri: p.googleMapsUri,
+            }))
+            .sort((a, b) => a.distanceKm - b.distanceKm);
+        }
+      } catch {
+        // graceful fallback to verified institutions + client OSM
+      }
+    }
+
+    res.json({ verifiedMatches, googlePlaces, quotaExceeded });
+  });
+
+  // ==================== ERROR REPORTS ====================
+  app.post('/api/error-reports', (req, res) => {
+    const user = getAuthenticatedUser(req);
+    const targetType = sanitizeText(req.body?.targetType, 60) || 'Legal Information';
+    const targetId = sanitizeText(req.body?.targetId, 128);
+    const description = sanitizeText(req.body?.description, 2000);
+    if (!description || description.length < 5) {
+      res.status(400).json({ error: 'Please describe the issue (at least 5 characters).' });
+      return;
+    }
+    const db = readDb();
+    const report: ErrorReportItem = {
+      id: `ERR-${crypto.randomUUID().slice(0, 8)}`,
+      userId: user ? user.id : 'anonymous',
+      targetType,
+      targetId,
+      description,
+      status: 'Open',
+      createdAt: new Date().toISOString(),
+    };
+    db.errorReports.unshift(report);
+    writeDb(db);
+    res.json({ report });
+  });
+
+  // ==================== ADMIN CONSOLE ROUTES (STRICT RBAC) ====================
+  const requireAdmin: express.RequestHandler = (req, res, next) => {
+    const user = getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (user.role !== 'admin') {
+      res.status(403).json({ error: 'Administrator privileges required.' });
+      return;
+    }
+    (req as express.Request & { adminUser?: UserRecord }).adminUser = user;
+    next();
+  };
+
+  app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+    const db = readDb();
+    res.json({
+      stats: {
+        totalUsers: db.users.length,
+        totalProviders: db.providers.length,
+        pendingVerification: db.providers.filter(
+          (p) => p.verificationStatus === 'Pending verification' || p.verificationStatus === 'Under review'
+        ).length,
+        verifiedProviders: db.providers.filter((p) => p.verificationStatus === 'Verified').length,
+        totalCases: db.cases.length,
+        totalReferrals: db.referrals.length,
+        totalAssessments: db.assessments.length,
+        openErrorReports: db.errorReports.filter((r) => r.status !== 'Resolved').length,
+      },
+      users: db.users.map(toPublicUser),
+      providers: db.providers.map((p) => ({ ...p, certificateStorageName: undefined })),
+      institutions: db.institutions,
+      legalTopics: db.legalTopics,
+      referrals: db.referrals,
+      errorReports: db.errorReports,
+      auditLogs: db.auditLogs.slice(0, 100),
+      systemErrors: db.systemErrors.slice(0, 50),
+    });
+  });
+
+  app.patch('/api/admin/providers/:id/verify', requireAdmin, (req, res) => {
+    const adminUser = (req as express.Request & { adminUser: UserRecord }).adminUser;
+    const status = req.body?.verificationStatus as VerificationStatus;
+    const allowed: VerificationStatus[] = [
+      'Pending verification',
+      'Under review',
+      'Verified',
+      'Rejected',
+      'Expired or renewal required',
+    ];
+    if (!allowed.includes(status)) {
+      res.status(400).json({ error: 'Invalid verification status.' });
+      return;
+    }
+
+    const db = readDb();
+    const provider = db.providers.find((p) => p.id === req.params.id);
+    if (!provider) {
+      res.status(404).json({ error: 'Provider not found.' });
+      return;
+    }
+
+    const prev = provider.verificationStatus;
+    provider.verificationStatus = status;
+    provider.verificationSourceNote =
+      sanitizeText(req.body?.note, 400) ||
+      `Reviewed by administrator (${adminUser.email || adminUser.username}).`;
+    if (status === 'Verified') {
+      provider.lastVerifiedAt = new Date().toISOString();
+    }
+    if (req.body?.expiryDate) {
+      provider.certificateExpiryDate = sanitizeText(req.body.expiryDate, 40);
+    }
+
+    addAuditLog(
+      db,
+      adminUser,
+      'PROVIDER_VERIFICATION_UPDATED',
+      'provider',
+      provider.id,
+      `Changed status from "${prev}" to "${status}". Note: ${provider.verificationSourceNote}`
+    );
+    if (provider.ownerUserId) {
+      addNotification(
+        db,
+        provider.ownerUserId,
+        `Verification status: ${status}`,
+        `Your legal profile "${provider.name}" was updated to "${status}".`,
+        '/portal/'
+      );
+    }
+    writeDb(db);
+    res.json({ provider: { ...provider, certificateStorageName: undefined } });
+  });
+
+  app.patch('/api/admin/users/:id/role', requireAdmin, (req, res) => {
+    const adminUser = (req as express.Request & { adminUser: UserRecord }).adminUser;
+    const role = req.body?.role as UserRole;
+    const allowed: UserRole[] = [
+      'general_user',
+      'lawyer',
+      'law_firm',
+      'legal_aid_org',
+      'admin',
+      'community_provider',
+    ];
+    if (!allowed.includes(role)) {
+      res.status(400).json({ error: 'Invalid role.' });
+      return;
+    }
+    const db = readDb();
+    const target = db.users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    const prev = target.role;
+    target.role = role;
+    addAuditLog(
+      db,
+      adminUser,
+      'USER_ROLE_CHANGED',
+      'user',
+      target.id,
+      `Role changed from ${prev} to ${role}`
+    );
+    writeDb(db);
+    res.json({ user: toPublicUser(target) });
+  });
+
+  app.post('/api/admin/institutions', requireAdmin, (req, res) => {
+    const adminUser = (req as express.Request & { adminUser: UserRecord }).adminUser;
+    const name = sanitizeText(req.body?.name, 160);
+    const district = sanitizeText(req.body?.district, 80);
+    const category = req.body?.category || 'police_station';
+    const address = sanitizeText(req.body?.address, 200);
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    if (!name || !district || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      res.status(400).json({ error: 'Name, district, latitude, and longitude are required.' });
+      return;
+    }
+    const db = readDb();
+    const item: PublicInstitution = {
+      id: `inst-${crypto.randomUUID().slice(0, 8)}`,
+      name,
+      category,
+      district,
+      town: sanitizeText(req.body?.town, 80) || district,
+      address: address || `${district}, Uganda`,
+      lat,
+      lng,
+      phone: sanitizeText(req.body?.phone, 40),
+      hours: sanitizeText(req.body?.hours, 80) || 'Mon–Fri 8:00 AM – 5:00 PM',
+      verificationLabel: 'Verified Public Institution',
+      notes: sanitizeText(req.body?.notes, 400) || 'Added and verified by administrator.',
+    };
+    db.institutions.unshift(item);
+    addAuditLog(db, adminUser, 'INSTITUTION_ADDED', 'institution', item.id, `Added ${name} (${district})`);
+    writeDb(db);
+    res.json({ institution: item });
+  });
+
+  app.patch('/api/admin/error-reports/:id', requireAdmin, (req, res) => {
+    const adminUser = (req as express.Request & { adminUser: UserRecord }).adminUser;
+    const db = readDb();
+    const report = db.errorReports.find((r) => r.id === req.params.id);
+    if (!report) {
+      res.status(404).json({ error: 'Report not found.' });
+      return;
+    }
+    if (req.body?.status) report.status = req.body.status;
+    if (req.body?.adminNotes !== undefined) report.adminNotes = sanitizeText(req.body.adminNotes, 500);
+    addAuditLog(db, adminUser, 'ERROR_REPORT_UPDATED', 'error_report', report.id, `Status: ${report.status}`);
+    writeDb(db);
+    res.json({ report });
   });
 
   if (process.env.NODE_ENV !== 'production') {

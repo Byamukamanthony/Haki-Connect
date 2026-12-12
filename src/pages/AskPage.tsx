@@ -1,5 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { ChatMessage } from '../types';
+import {
+  BookmarkCheck,
+  BookOpen,
+  Copy,
+  FileText,
+  HeartHandshake,
+  Mic,
+  Paperclip,
+  Plus,
+  Scale,
+  Send,
+  ShieldAlert,
+  Square,
+  Volume2,
+  X,
+} from 'lucide-react';
+import AppShell from '../components/AppShell';
+import { useApp } from '../context/AppContext';
+import { POLICE_BOND_VS_COURT_BAIL } from '../data/legalCorpus';
+import { syncGuidanceToFirestore } from '../firebase';
+import type { AskLanguage, ChatMessage, SavedGuidanceItem } from '../types';
 
 interface AskPageProps {
   onNavigate: (path: string) => void;
@@ -7,14 +27,21 @@ interface AskPageProps {
 
 const VOICE_CODES: Record<string, string> = {
   English: 'en-UG',
-  Swahili: 'sw-KE',
+  Kiswahili: 'sw-KE',
   Luganda: 'en-UG',
   Runyankole: 'en-UG',
   Acholi: 'en-UG',
   Lusoga: 'en-UG',
 };
 
-const LANGUAGES = ['English', 'Luganda', 'Runyankole', 'Acholi', 'Lusoga', 'Swahili'];
+const ASK_LANGUAGES: AskLanguage[] = [
+  'English',
+  'Luganda',
+  'Kiswahili',
+  'Runyankole',
+  'Acholi',
+  'Lusoga',
+];
 
 function renderInlineBold(text: string): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
@@ -33,7 +60,7 @@ function FormattedAnswer({ text }: { text: string }) {
     .filter(Boolean);
 
   return (
-    <div className="text">
+    <div className="space-y-2.5 text-sm leading-relaxed text-[#1E1A24]">
       {paragraphs.map((para, idx) => {
         const lines = para.split('\n');
         return (
@@ -61,8 +88,15 @@ function escapeHtml(input: string): string {
 }
 
 export default function AskPage({ onNavigate }: AskPageProps) {
+  const { user, language: appLanguage, t } = useApp();
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
+      const resume = sessionStorage.getItem('hakiResumeConversation');
+      if (resume) {
+        sessionStorage.removeItem('hakiResumeConversation');
+        const parsed = JSON.parse(resume) as { messages?: ChatMessage[] };
+        if (Array.isArray(parsed.messages)) return parsed.messages;
+      }
       const saved = sessionStorage.getItem('hakiChatMessages');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -73,26 +107,28 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     }
     return [];
   });
-  const [language, setLanguage] = useState<string>(() => {
-    try {
-      return sessionStorage.getItem('hakiChatLanguage') || 'English';
-    } catch {
-      return 'English';
-    }
-  });
+  const [conversationId, setConversationId] = useState<string>(() => crypto.randomUUID());
+  const [askLang, setAskLang] = useState<AskLanguage>(appLanguage);
   const [question, setQuestion] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(true);
+  const [showArrestGuideCard, setShowArrestGuideCard] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognizerRef = useRef<any>(null);
+
+  useEffect(() => {
+    setAskLang(appLanguage);
+  }, [appLanguage]);
 
   useEffect(() => {
     try {
@@ -103,19 +139,89 @@ export default function AskPage({ onNavigate }: AskPageProps) {
   }, [messages]);
 
   useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, loading]);
+
+  const sendPrompt = async (promptText: string, fileArg: File | null = null) => {
+    const trimmed = promptText.trim();
+    if (!trimmed && !fileArg) return;
+    if (loading) return;
+
+    setError('');
+    if (/arrest|detain|bail|police bond/i.test(trimmed)) {
+      setShowArrestGuideCard(true);
+    }
+
+    const userMsg: ChatMessage = {
+      id: `${Date.now()}-u`,
+      role: 'user',
+      text: trimmed || (fileArg ? `Attached document: ${fileArg.name}` : ''),
+      fileName: fileArg?.name,
+    };
+
+    const prevMessages = [...messages];
+    setMessages([...prevMessages, userMsg]);
+    setQuestion('');
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    setLoading(true);
+
     try {
-      sessionStorage.setItem('hakiChatLanguage', language);
+      const formData = new FormData();
+      formData.append('question', trimmed);
+      formData.append('language', askLang);
+      formData.append('conversationId', conversationId);
+      formData.append('history', JSON.stringify(prevMessages));
+      if (fileArg) formData.append('document', fileArg);
+
+      const res = await fetch('/api/ask', { method: 'POST', body: formData });
+      const data = (await res.json()) as {
+        answer?: string;
+        citations?: ChatMessage['citations'];
+        crisisAlert?: boolean;
+        conversationId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.answer) {
+        setError(data.error || 'Could not get an answer right now. Please try again.');
+        return;
+      }
+      if (data.conversationId) setConversationId(data.conversationId);
+
+      const botMsg: ChatMessage = {
+        id: `${Date.now()}-b`,
+        role: 'bot',
+        text: data.answer,
+        citations: data.citations,
+        crisisAlert: data.crisisAlert,
+      };
+      setMessages((curr) => [...curr, botMsg]);
+    } catch {
+      setError('Network error. Please check your connection and try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    try {
+      const pending = sessionStorage.getItem('hakiPendingPrompt');
+      const sitId = sessionStorage.getItem('hakiPendingSituationId');
+      if (pending) {
+        sessionStorage.removeItem('hakiPendingPrompt');
+        sessionStorage.removeItem('hakiPendingSituationId');
+        if (sitId === 'family_arrested' || sitId === 'i_was_arrested') {
+          setShowArrestGuideCard(true);
+        }
+        void sendPrompt(pending, null);
+      }
     } catch {
       // ignore
     }
-  }, [language]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    window.scrollTo(0, document.body.scrollHeight);
-  }, [messages, loading]);
-
-  useEffect(() => {
-    boxRef.current?.focus();
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
       setSpeechSupported(false);
@@ -136,7 +242,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     recognizer.onerror = (event: any) => {
       setListening(false);
-      setError(`Microphone problem: ${event.error}. Please allow the microphone and try again.`);
+      setError(`Microphone problem: ${event.error}.`);
     };
     recognizerRef.current = recognizer;
 
@@ -152,21 +258,17 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     };
   }, []);
 
-  const handleNav = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    onNavigate(path);
-  };
-
   const handleNewChat = () => {
     if (window.speechSynthesis?.speaking) {
       window.speechSynthesis.cancel();
       setSpeakingId(null);
     }
     setMessages([]);
+    setConversationId(crypto.randomUUID());
     setQuestion('');
     setSelectedFile(null);
     setError('');
+    setShowArrestGuideCard(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
     try {
       sessionStorage.removeItem('hakiChatMessages');
@@ -176,11 +278,6 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     boxRef.current?.focus();
   };
 
-  const handleRemoveFile = () => {
-    setSelectedFile(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
   const toggleMic = () => {
     const recognizer = recognizerRef.current;
     if (!recognizer) return;
@@ -188,75 +285,32 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     if (listening) {
       recognizer.stop();
     } else {
-      recognizer.lang = VOICE_CODES[language] || 'en-UG';
+      recognizer.lang = VOICE_CODES[askLang] || 'en-UG';
       recognizer.start();
     }
   };
 
-  const submitQuestion = async () => {
-    const trimmed = question.trim();
-    if (!trimmed && !selectedFile) return;
-    if (loading) return;
-
-    setError('');
-    const userMsg: ChatMessage = {
-      id: `${Date.now()}-u`,
-      role: 'user',
-      text: trimmed || (selectedFile ? `Attached document: ${selectedFile.name}` : ''),
-      fileName: selectedFile?.name,
-    };
-
-    const prevMessages = [...messages];
-    setMessages([...prevMessages, userMsg]);
-    setQuestion('');
-    const fileToSend = selectedFile;
-    setSelectedFile(null);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-    setLoading(true);
-
-    try {
-      const formData = new FormData();
-      formData.append('question', trimmed);
-      formData.append('language', language);
-      formData.append('history', JSON.stringify(prevMessages));
-      if (fileToSend) {
-        formData.append('document', fileToSend);
-      }
-
-      const res = await fetch('/api/ask', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = (await res.json()) as { answer?: string; error?: string };
-      if (!res.ok || !data.answer) {
-        setError(data.error || 'Could not get an answer right now. Please try again.');
-        return;
-      }
-
-      const botMsg: ChatMessage = {
-        id: `${Date.now()}-b`,
-        role: 'bot',
-        text: data.answer,
-      };
-      setMessages((curr) => [...curr, botMsg]);
-    } catch {
-      setError('Network error. Please check your connection and try again.');
-    } finally {
-      setLoading(false);
+  const handleSaveGuidance = async (msg: ChatMessage, idx: number) => {
+    if (!user) {
+      setError('Please sign in to save legal guidance to your personal dashboard.');
+      return;
     }
-  };
-
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    void submitQuestion();
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      if (question.trim() !== '' || selectedFile !== null) {
-        void submitQuestion();
-      }
+    const prevPrompt = idx > 0 && messages[idx - 1].role === 'user' ? messages[idx - 1].text : 'Legal Guidance';
+    const res = await fetch('/api/saved/guidance', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: prevPrompt.slice(0, 120),
+        topicKey: showArrestGuideCard ? 'arrest_and_bail' : 'general_legal',
+        summary: msg.text,
+        language: askLang,
+      }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { item: SavedGuidanceItem };
+      setSavedId(msg.id);
+      await syncGuidanceToFirestore(data.item).catch(() => {});
+      setTimeout(() => setSavedId((curr) => (curr === msg.id ? null : curr)), 2500);
     }
   };
 
@@ -264,11 +318,9 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     try {
       await navigator.clipboard.writeText(msg.text);
       setCopiedId(msg.id);
-      setTimeout(() => {
-        setCopiedId((curr) => (curr === msg.id ? null : curr));
-      }, 1500);
+      setTimeout(() => setCopiedId((curr) => (curr === msg.id ? null : curr)), 1500);
     } catch {
-      // ignore clipboard errors
+      // ignore
     }
   };
 
@@ -282,7 +334,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
       }
     }
     const speech = new SpeechSynthesisUtterance(msg.text);
-    speech.lang = VOICE_CODES[language] || 'en-UG';
+    speech.lang = VOICE_CODES[askLang] || 'en-UG';
     speech.onend = () => setSpeakingId(null);
     speech.onerror = () => setSpeakingId(null);
     setSpeakingId(msg.id);
@@ -292,47 +344,25 @@ export default function AskPage({ onNavigate }: AskPageProps) {
   const saveAsPdf = (msgIndex: number) => {
     const botMsg = messages[msgIndex];
     if (!botMsg) return;
-    let questionText = '';
-    if (msgIndex > 0 && messages[msgIndex - 1].role === 'user') {
-      questionText = messages[msgIndex - 1].text;
-    }
+    const questionText =
+      msgIndex > 0 && messages[msgIndex - 1].role === 'user' ? messages[msgIndex - 1].text : '';
     const cleanedParagraphs = botMsg.text
       .split(/\n{2,}/)
       .map((p) => p.trim())
-      .filter((p) => p && !/general information, not legal advice\.?/i.test(p));
-
+      .filter(Boolean);
     const answerHtml = cleanedParagraphs
       .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
       .join('');
-
     const today = new Date().toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
     });
 
-    const docHtml =
-      '<!DOCTYPE html><html><head><meta charset="utf-8"><title>HakiConnect - Legal information</title>' +
-      '<style>' +
-      'body{font-family:"Arial Narrow",Arial,sans-serif;color:#1E1A24;margin:40px;line-height:1.55;font-size:13pt;}' +
-      '.top{border-bottom:3px solid #5B2A86;padding-bottom:10px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:flex-end;}' +
-      '.brand{color:#5B2A86;font-size:26pt;font-weight:bold;margin:0;}' +
-      '.tag{color:#5B2A86;font-size:12pt;margin:0;}' +
-      '.date{font-size:11pt;color:#4A4453;}' +
-      'h2{color:#5B2A86;font-size:15pt;margin:22px 0 8px;}' +
-      '.question{background:#F3EEF9;border-radius:8px;padding:10px 14px;}' +
-      '.foot{margin-top:30px;border-top:1px solid #E4D9F2;padding-top:10px;font-size:10.5pt;color:#4A4453;}' +
-      '</style></head><body>' +
-      `<div class="top"><div><p class="brand">HakiConnect</p><p class="tag">Justice closer to home</p></div><div class="date">${escapeHtml(today)}</div></div>` +
-      (questionText ? `<h2>Your question</h2><div class="question">${escapeHtml(questionText)}</div>` : '') +
-      `<h2>HakiConnect answer</h2><div class="answer">${answerHtml}</div>` +
-      '<div class="foot">This is general information, not legal advice. For help, visit your Local Council (LC) court, the police, a legal aid provider or a lawyer.</div>' +
-      '</body></html>';
+    const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>HakiConnect - Legal Guidance</title><style>body{font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1A24;margin:40px;line-height:1.55;font-size:12pt;}.top{border-bottom:3px solid #5B2A86;padding-bottom:10px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:flex-end;}.brand{color:#5B2A86;font-size:24pt;font-weight:bold;margin:0;}.question{background:#F3EEF9;border-radius:8px;padding:12px;}.foot{margin-top:30px;border-top:1px solid #E4D9F2;padding-top:10px;font-size:10pt;color:#4A4453;}</style></head><body><div class="top"><div><p class="brand">HakiConnect</p><p>Justice closer to home</p></div><div>${escapeHtml(today)}</div></div>${questionText ? `<h2>Question</h2><div class="question">${escapeHtml(questionText)}</div>` : ''}<h2>Ugandan Legal Guidance (${escapeHtml(askLang)})</h2>${answerHtml}<div class="foot">General legal information grounded in Ugandan law — not formal legal advice from an advocate.</div></body></html>`;
 
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
     iframe.style.width = '0';
     iframe.style.height = '0';
     iframe.style.border = '0';
@@ -343,165 +373,304 @@ export default function AskPage({ onNavigate }: AskPageProps) {
         iframe.contentWindow?.focus();
         iframe.contentWindow?.print();
       } finally {
-        setTimeout(() => {
-          iframe.remove();
-        }, 1500);
+        setTimeout(() => iframe.remove(), 1500);
       }
     };
   };
 
   return (
-    <div className="page-ask">
-      <header>
-        <h1>
-          <a href="/" onClick={(e) => handleNav(e, '/')}>
-            HAKICONNECT
-          </a>
-        </h1>
-        <div className="head-right">
-          <a href="/" onClick={(e) => handleNav(e, '/')}>
-            Home
-          </a>
-          <button type="button" className="newchat" onClick={handleNewChat}>
-            + New chat
-          </button>
-        </div>
-      </header>
-
-      <main>
-        <div className="chat" id="chat">
-          {messages.length === 0 && !loading && (
-            <div className="welcome">
-              <h2>Justice closer to home</h2>
-              <p>
-                Ask me any legal question in your own words. You can ask follow-up questions too.
+    <AppShell currentPath="/ask/" onNavigate={onNavigate}>
+      <div className="mx-auto max-w-[820px] space-y-4">
+        {/* Clean Minimal Chat Surface */}
+        <div className="rounded-[28px] bg-white shadow-[0_2px_10px_rgba(30,26,36,0.04)] flex flex-col min-h-[600px] overflow-hidden">
+          {/* Calm Top Toolbar */}
+          <div className="px-6 py-4 border-b border-[#F3EEF9] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="font-display text-lg font-bold text-[#1E1A24]">Legal Assistant</h1>
+              <p className="text-xs text-[#6B6475]">
+                Grounded in Ugandan Constitution &amp; Acts
               </p>
             </div>
-          )}
-
-          {messages.map((msg, idx) =>
-            msg.role === 'user' ? (
-              <div className="row user" key={msg.id}>
-                <div className="bubble">
-                  <div className="who">You</div>
-                  <div>{msg.text}</div>
-                  {msg.fileName && (
-                    <div style={{ fontSize: '14px', opacity: 0.9, marginTop: '4px' }}>
-                      📎 {msg.fileName}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="row bot" key={msg.id}>
-                <div className="bubble">
-                  <div className="who">HakiConnect</div>
-                  <FormattedAnswer text={msg.text} />
-                  <button type="button" className="copy" onClick={() => void copyAnswer(msg)}>
-                    {copiedId === msg.id ? 'Copied!' : 'Copy'}
-                  </button>
-                  <button type="button" className="copy" onClick={() => speakAnswer(msg)}>
-                    {speakingId === msg.id ? '⏹ Stop' : '🔊 Listen'}
-                  </button>
-                  <button type="button" className="copy" onClick={() => saveAsPdf(idx)}>
-                    📄 Save PDF
-                  </button>
-                </div>
-              </div>
-            )
-          )}
-
-          {loading && (
-            <div className="row bot typing" id="typing">
-              <div className="bubble">
-                HakiConnect is typing
-                <span className="dots">
-                  <span>.</span>
-                  <span>.</span>
-                  <span>.</span>
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-      </main>
-
-      <div className="composer">
-        <form id="chatform" onSubmit={handleFormSubmit}>
-          <div className="lang">
-            <label htmlFor="language">Language:</label>
-            <select
-              id="language"
-              name="language"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-            >
-              {LANGUAGES.map((lang) => (
-                <option key={lang} value={lang}>
-                  {lang}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="box">
-            <label className="mic" htmlFor="document" title="Attach a document">
-              📎
-            </label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              id="document"
-              name="document"
-              accept=".pdf,.jpg,.jpeg,.png,.txt"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const f = e.target.files?.[0] || null;
-                setSelectedFile(f);
-              }}
-            />
-            <textarea
-              ref={boxRef}
-              id="question"
-              name="question"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={listening ? 'Listening... speak now' : 'Ask a question…...'}
-            />
-            {speechSupported && (
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Response language"
+                value={askLang}
+                onChange={(e) => setAskLang(e.target.value as AskLanguage)}
+                className="rounded-full border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-1.5 text-xs font-semibold text-[#1E1A24] outline-none"
+              >
+                {ASK_LANGUAGES.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
-                className={`mic ${listening ? 'listening' : ''}`}
-                id="micbtn"
-                title="Speak your question"
-                onClick={toggleMic}
+                onClick={handleNewChat}
+                className="inline-flex items-center gap-1 rounded-full bg-[#F3EEF9] hover:bg-[#E4D9F2] text-[#5B2A86] px-3.5 py-1.5 text-xs font-bold cursor-pointer"
               >
-                {listening ? '⏹' : '🎤'}
-              </button>
-            )}
-            <button type="submit" className="send" id="sendbtn" disabled={loading}>
-              {loading ? 'Sending...' : 'Send'}
-            </button>
-          </div>
-          {selectedFile && (
-            <div className="filechip" id="filechip">
-              <span id="filename">📎 {selectedFile.name}</span>{' '}
-              <button type="button" className="removefile" id="removefile" onClick={handleRemoveFile}>
-                ✕
+                <Plus className="w-3.5 h-3.5" />
+                New
               </button>
             </div>
+          </div>
+
+          {/* Arrest & Bail Guard Strip (Shown contextually on arrest queries) */}
+          {showArrestGuideCard && (
+            <div className="mx-5 mt-4 rounded-2xl bg-[#F3EEF9] p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="font-display font-bold text-xs text-[#5B2A86] flex items-center gap-1.5">
+                  <ShieldAlert className="w-4 h-4" />
+                  48-Hour Rule · Police Bond vs Court Bail
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowArrestGuideCard(false)}
+                  className="text-[#6B6475] hover:text-[#1E1A24] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#4A4453]">
+                <div>
+                  <strong className="text-[#2E7D4F]">Police Bond:</strong>{' '}
+                  {POLICE_BOND_VS_COURT_BAIL.policeBond.cost}
+                </div>
+                <div>
+                  <strong className="text-[#5B2A86]">Court Bail:</strong>{' '}
+                  {POLICE_BOND_VS_COURT_BAIL.courtBail.requirements}
+                </div>
+              </div>
+            </div>
           )}
-          {error && <div className="errorbox">{error}</div>}
-          <div className="hint">
-            Press Enter to send, Shift + Enter for a new line. General information, not legal
-            advice.
+
+          {/* Messages */}
+          <div className="flex-1 p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[540px]">
+            {messages.length === 0 && !loading && (
+              <div className="text-center py-8 px-2 space-y-5">
+                <div className="space-y-1.5">
+                  <h2 className="font-display text-2xl font-bold text-[#1E1A24]">
+                    {t.situationsHeading}
+                  </h2>
+                  <p className="text-xs text-[#6B6475] max-w-md mx-auto">
+                    Describe what happened below, or tap a situation to start.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto text-left">
+                  {t.situations.slice(0, 6).map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => void sendPrompt(s.label, null)}
+                      className="rounded-2xl bg-[#FAF8FD] hover:bg-[#F3EEF9] px-4 py-3 text-xs font-semibold text-[#1E1A24] transition-colors cursor-pointer"
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {messages.map((msg, idx) =>
+              msg.role === 'user' ? (
+                <div key={msg.id} className="flex justify-end">
+                  <div className="max-w-[82%] rounded-2xl rounded-br-sm bg-[#5B2A86] text-white px-4 py-3 text-sm">
+                    <div>{msg.text}</div>
+                    {msg.fileName && (
+                      <div className="mt-1.5 text-xs opacity-90 flex items-center gap-1">
+                        <Paperclip className="w-3.5 h-3.5" />
+                        {msg.fileName}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div key={msg.id} className="space-y-3">
+                  <div className="rounded-2xl bg-[#FAF8FD] p-5">
+                    {msg.crisisAlert && (
+                      <div className="text-xs font-bold text-[#8A1F11] mb-2">
+                        Urgent Help: Police 999 / 112 · Sauti 116 · LASPNET 0800 100 155
+                      </div>
+                    )}
+                    <FormattedAnswer text={msg.text} />
+
+                    {msg.citations && msg.citations.length > 0 && (
+                      <div className="mt-3 pt-3 border-t border-[#E4D9F2] flex flex-wrap gap-3 text-xs">
+                        {msg.citations.map((cit, cIdx) => (
+                          <a
+                            key={cIdx}
+                            href={cit.pdfUrl || cit.officialUrl || '/laws/'}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#5B2A86] hover:underline"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            {cit.title} ({cit.section})
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void copyAnswer(msg)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        {copiedId === msg.id ? 'Copied' : 'Copy'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => speakAnswer(msg)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer"
+                      >
+                        {speakingId === msg.id ? <Square className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                        {speakingId === msg.id ? 'Stop' : 'Listen'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => saveAsPdf(idx)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full bg-white text-[#4A4453] hover:text-[#5B2A86] cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveGuidance(msg, idx)}
+                        className="inline-flex items-center gap-1 text-xs font-bold px-3.5 py-1.5 rounded-full bg-[#5B2A86] text-white cursor-pointer"
+                      >
+                        <BookmarkCheck className="w-3.5 h-3.5" />
+                        {savedId === msg.id ? 'Saved' : 'Save Guidance'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            )}
+
+            {loading && (
+              <div className="rounded-2xl bg-[#F3EEF9] px-4 py-3 text-xs font-semibold text-[#5B2A86] inline-block">
+                Reviewing Ugandan laws...
+              </div>
+            )}
+            <div ref={endRef} />
           </div>
-          <div className="privacy">
-            🔒 Privacy: documents you attach are sent to Google's AI to be read. Do not upload ID
-            numbers, bank details or very private information you do not want shared.
-          </div>
-        </form>
+
+          {/* Composer */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendPrompt(question, selectedFile);
+            }}
+            className="p-4 sm:p-5 border-t border-[#F3EEF9] bg-white space-y-2"
+          >
+            {selectedFile && (
+              <div className="inline-flex items-center gap-2 rounded-full bg-[#F3EEF9] px-3 py-1 text-xs font-semibold text-[#5B2A86]">
+                <Paperclip className="w-3.5 h-3.5" />
+                <span>{selectedFile.name}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  className="cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            {error && (
+              <div className="rounded-xl bg-[#FDF1EF] text-[#8A1F11] px-3 py-2 text-xs font-semibold">
+                {error}
+              </div>
+            )}
+            <div className="flex items-end gap-2 bg-[#FAF8FD] rounded-2xl p-2 focus-within:ring-2 focus-within:ring-[#5B2A86]/30">
+              <label
+                htmlFor="askDocUpload"
+                title="Attach PDF or image"
+                className="w-10 h-10 rounded-xl bg-white text-[#5B2A86] flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <Paperclip className="w-4 h-4" />
+              </label>
+              <input
+                ref={fileInputRef}
+                id="askDocUpload"
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.txt"
+                className="hidden"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              />
+              <textarea
+                ref={boxRef}
+                rows={1}
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void sendPrompt(question, selectedFile);
+                  }
+                }}
+                placeholder={listening ? 'Listening...' : 'Describe your legal question...'}
+                className="flex-1 resize-none outline-none text-sm py-2.5 px-1 bg-transparent"
+              />
+              {speechSupported && (
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  title="Voice input"
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 cursor-pointer ${
+                    listening ? 'bg-[#8A1F11] text-white' : 'bg-white text-[#5B2A86]'
+                  }`}
+                >
+                  <Mic className="w-4 h-4" />
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] disabled:opacity-50 text-white px-4 h-10 text-xs font-bold cursor-pointer shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Send</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Minimal Quiet Next-Step Bar Beneath Chat */}
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => onNavigate('/directory/')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
+          >
+            <Scale className="w-3.5 h-3.5" />
+            Find Verified Lawyer / Legal Aid
+          </button>
+          <span className="text-[#C9B6E4]">&middot;</span>
+          <button
+            type="button"
+            onClick={() => onNavigate('/support/')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
+          >
+            <HeartHandshake className="w-3.5 h-3.5" />
+            Family Needs Assessment
+          </button>
+          <span className="text-[#C9B6E4]">&middot;</span>
+          <button
+            type="button"
+            onClick={() => onNavigate('/laws/')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Read Law PDFs
+          </button>
+        </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

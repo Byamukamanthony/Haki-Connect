@@ -1,67 +1,143 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AppProvider } from './context/AppContext';
 import AccountPage from './pages/AccountPage';
+import AdminPage from './pages/AdminPage';
 import AskPage from './pages/AskPage';
+import DirectoryPage from './pages/DirectoryPage';
 import FindPage from './pages/FindPage';
 import HomePage from './pages/HomePage';
+import LawsPage from './pages/LawsPage';
+import PortalPage from './pages/PortalPage';
 import ReportPage from './pages/ReportPage';
+import SupportPage from './pages/SupportPage';
 
-function normalizePath(pathname: string): string {
-  if (!pathname || pathname === '/') return '/';
-  return pathname.endsWith('/') ? pathname : `${pathname}/`;
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#F3EEF9] flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-3xl bg-white border border-[#E4D9F2] p-6 text-center space-y-3">
+            <h1 className="font-display font-bold text-xl text-[#5B2A86]">
+              HakiConnect Recovered From an Error
+            </h1>
+            <p className="text-xs text-[#6B6475]">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.assign('/')}
+              className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
+            >
+              Return Home
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
-const TITLES: Record<string, string> = {
-  '/': 'HakiConnect | Justice closer to home',
-  '/ask/': 'Ask a legal question | HakiConnect',
-  '/find/': 'Find help near me | HakiConnect',
-  '/report/': 'Report a case | HakiConnect',
-  '/account/cases/': 'My cases | HakiConnect',
-  '/account/login/': 'Log in | HakiConnect',
-  '/account/signup/': 'Create account | HakiConnect',
-};
-
-export default function App() {
-  const [path, setPath] = useState<string>(() => normalizePath(window.location.pathname));
+function RouterView({ quotaExceeded }: { quotaExceeded: boolean }) {
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname || '/');
 
   useEffect(() => {
-    const onPop = () => {
-      setPath(normalizePath(window.location.pathname));
+    const onPopState = () => {
+      setPathname(window.location.pathname || '/');
     };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
-
-  useEffect(() => {
-    document.title = TITLES[path] || 'HakiConnect | Justice closer to home';
-  }, [path]);
 
   const navigate = useCallback((nextPath: string) => {
-    const normalized = normalizePath(nextPath);
-    if (window.location.pathname !== nextPath) {
-      window.history.pushState({}, '', nextPath);
+    const target = nextPath.startsWith('/') ? nextPath : `/${nextPath}`;
+    if (window.location.pathname !== target) {
+      window.history.pushState({}, '', target);
     }
-    setPath(normalized);
-    window.scrollTo(0, 0);
+    setPathname(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  if (path === '/ask/') {
+  const norm = pathname.endsWith('/') ? pathname : `${pathname}/`;
+
+  if (norm === '/' || norm === '//') {
+    return <HomePage onNavigate={navigate} />;
+  }
+  if (norm.startsWith('/ask/')) {
     return <AskPage onNavigate={navigate} />;
   }
-  if (path === '/find/') {
-    return <FindPage onNavigate={navigate} />;
+  if (norm.startsWith('/directory/')) {
+    return <DirectoryPage onNavigate={navigate} />;
   }
-  if (path === '/report/') {
-    return <ReportPage onNavigate={navigate} />;
+  if (norm.startsWith('/find/')) {
+    return <FindPage onNavigate={navigate} quotaExceeded={quotaExceeded} />;
   }
-  if (path === '/account/signup/') {
-    return <AccountPage mode="signup" onNavigate={navigate} />;
+  if (norm.startsWith('/support/')) {
+    return <SupportPage onNavigate={navigate} />;
   }
-  if (path === '/account/login/') {
+  if (norm.startsWith('/report/')) {
+    return <ReportPage onNavigate={navigate} quotaExceeded={quotaExceeded} />;
+  }
+  if (norm.startsWith('/laws/')) {
+    return <LawsPage onNavigate={navigate} />;
+  }
+  if (norm.startsWith('/portal/')) {
+    return <PortalPage onNavigate={navigate} />;
+  }
+  if (norm.startsWith('/admin/')) {
+    return <AdminPage onNavigate={navigate} />;
+  }
+  if (norm.startsWith('/account/login/')) {
     return <AccountPage mode="login" onNavigate={navigate} />;
   }
-  if (path === '/account/cases/') {
+  if (norm.startsWith('/account/signup/')) {
+    return <AccountPage mode="signup" onNavigate={navigate} />;
+  }
+  if (norm.startsWith('/account/cases/')) {
     return <AccountPage mode="cases" onNavigate={navigate} />;
   }
 
   return <HomePage onNavigate={navigate} />;
+}
+
+export default function App() {
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const onQuota = () => setQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
+
+  return (
+    <ErrorBoundary>
+      <AppProvider>
+        {quotaExceeded && (
+          <div className="bg-[#FFF6E6] border-b border-[#E4D9F2] px-4 py-2.5 text-center text-xs text-[#1E1A24] font-medium">
+            Google Maps demo quota exceeded. Click &ldquo;Setup Maps Billing&rdquo; in Google AI
+            Studio or enable billing on your API key in the{' '}
+            <a
+              href="https://console.cloud.google.com/project/_/billing/enable"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-bold text-[#5B2A86]"
+            >
+              Google Cloud Console
+            </a>{' '}
+            to switch to your own Google Cloud Project. OpenStreetMap &amp; verified Ugandan
+            institutions remain available below.
+          </div>
+        )}
+        <RouterView quotaExceeded={quotaExceeded} />
+      </AppProvider>
+    </ErrorBoundary>
+  );
 }
