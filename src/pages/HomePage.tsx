@@ -157,10 +157,10 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               </svg>
 
               <div className="relative flex items-center justify-between text-xs text-[#E9DDF2] font-semibold">
-                <span>Constitution Art. 23</span>
+                <span>Art. 23</span>
                 <span className="inline-flex items-center gap-1.5 text-[#F5EDF9]">
                   <span className="w-2 h-2 rounded-full bg-[#A87FE0]" />
-                  Know your rights
+                  Your rights
                 </span>
               </div>
 
@@ -170,7 +170,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                     Arrest &amp; Bail
                   </h2>
                   <p className="mt-1 text-xs text-[#E9DDF2]">
-                    48h court rule · Free Police Bond
+                    48h court rule · Free police bond
                   </p>
                 </div>
 
@@ -231,7 +231,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                     <div className="font-display text-2xl sm:text-4xl font-extrabold text-[#C9B6E4]">
                       999
                     </div>
-                    <div className="text-xs font-semibold text-[#68458A]">Nearby Map →</div>
+                    <div className="text-xs font-semibold text-[#68458A]">Map →</div>
                   </div>
                 </button>
               </div>
@@ -245,7 +245,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
             >
               <FileWarning className="w-4 h-4" />
-              Report a Case
+              Report case
               <ArrowRight className="w-4 h-4" />
             </button>
           </section>
@@ -261,7 +261,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 onClick={() => setShowAllSituations((v) => !v)}
                 className="inline-flex items-center gap-1 text-xs font-bold text-[#5B2A86] hover:underline cursor-pointer"
               >
-                <span>{showAllSituations ? 'Fewer' : 'All situations'}</span>
+                <span>{showAllSituations ? 'Fewer' : 'All'}</span>
                 {showAllSituations ? (
                   <ChevronUp className="w-3.5 h-3.5" />
                 ) : (
