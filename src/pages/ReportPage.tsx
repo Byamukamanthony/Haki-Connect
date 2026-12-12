@@ -329,7 +329,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
               Report Received &amp; Tracked
             </div>
             <h2 className="font-display text-2xl font-bold text-[#1E1A24]">
-              Case Number: <span className="text-[#5B2A86]">{submittedCase.caseNumber}</span>
+              Case: <span className="text-[#5B2A86]">{submittedCase.caseNumber}</span>
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="rounded-xl bg-[#F3EEF9] p-3">
@@ -337,7 +337,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 <div className="font-bold text-[#1E1A24] mt-0.5">{submittedCase.disputeType}</div>
               </div>
               <div className="rounded-xl bg-[#F3EEF9] p-3">
-                <div className="text-[#6B6475]">Routed Authority</div>
+                <div className="text-[#6B6475]">Referred to</div>
                 <div className="font-bold text-[#5B2A86] mt-0.5">{submittedCase.councilLevel}</div>
               </div>
               <div className="rounded-xl bg-[#F3EEF9] p-3">
@@ -358,7 +358,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 onClick={() => onNavigate(user ? '/account/cases/' : '/account/signup/')}
                 className="rounded-xl bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
               >
-                {user ? 'Open My Dashboard' : 'Create Account to Keep Tracking'}
+                {user ? 'Open My Dashboard' : 'Create account to track'}
               </button>
               <button
                 type="button"
@@ -618,7 +618,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 className="inline-flex items-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-6 py-3 text-sm font-bold shadow-sm cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                {submitting ? 'Submitting Case...' : 'Submit Report to Local Council'}
+                {submitting ? 'Submitting Case...' : 'Submit case'}
               </button>
             </section>
           </form>
