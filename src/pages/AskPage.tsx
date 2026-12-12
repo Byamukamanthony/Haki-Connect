@@ -264,9 +264,9 @@ export default function AskPage({ onNavigate }: AskPageProps) {
       formData.append('language', askLang);
       formData.append('conversationId', conversationId);
       // Keep the request compact on long chats; the latest turns carry the useful context.
-      const recentHistory = prevMessages.slice(-6).map((message) => ({
+      const recentHistory = prevMessages.slice(-4).map((message) => ({
         role: message.role,
-        text: String(message.text || '').slice(-3200),
+        text: String(message.text || '').slice(-1800),
         ...(message.fileName ? { fileName: message.fileName } : {}),
       }));
       formData.append('history', JSON.stringify(recentHistory));
