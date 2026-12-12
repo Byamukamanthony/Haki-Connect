@@ -92,7 +92,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       report: 'Report Case',
       laws: 'Law Library',
       dashboard: 'My Dashboard',
-      portal: 'Lawyer Portal',
+      portal: 'Institutional Dashboard',
       admin: 'Admin',
     },
     situationsHeading: 'What are you dealing with right now?',
@@ -142,7 +142,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     lawsSub:
       'Authoritative constitutional provisions, Acts of Uganda, and 2022 Bail Guidelines with original ULII PDFs openable in-app.',
     dashboardTitle: 'My Personal Dashboard',
-    portalTitle: 'Lawyers, Law Firms & Legal Aid Portal',
+    portalTitle: 'Institutional Legal Services Dashboard',
     adminTitle: 'Administration & Verification Console',
     auth: {
       signInTitle: 'Sign in to HakiConnect',
@@ -184,7 +184,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       report: 'Loopa Omusango',
       laws: 'Ebitabo by’Amateeka',
       dashboard: 'Akawunti Yange',
-      portal: 'Oluguudo lwa Looya',
+      portal: 'Dashibodi y’Ebitongole',
       admin: 'Admin',
     },
     situationsHeading: 'Kiki ky’oyitamu kati?',
@@ -232,7 +232,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     lawsTitle: 'Amateeka ga Uganda n’Ebiwandiiko Ebitongole (PDF)',
     lawsSub: 'Ssemateeka wa 1995, Amateeka g’Ettaka, Amaka, Emirimu n’Okweyimirirwa.',
     dashboardTitle: 'Akawunti Yange ne Byaterekeddwa',
-    portalTitle: 'Oluguudo lwa Looya n’Ebitongole',
+    portalTitle: 'Dashibodi y’Ebitongole eby’Amateeka',
     adminTitle: 'Okuddukanya n’Okukakasa Abakugu',
     auth: {
       signInTitle: 'Yingira mu HakiConnect',
@@ -274,7 +274,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
       report: 'Ripoti Kesi',
       laws: 'Maktaba ya Sheria',
       dashboard: 'Dashibodi Yangu',
-      portal: 'Lango la Mawakili',
+      portal: 'Dashibodi ya Taasisi',
       admin: 'Utawala',
     },
     situationsHeading: 'Unakabiliana na hali gani sasa hivi?',
@@ -323,7 +323,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     lawsSub:
       'Katiba ya 1995, Sheria ya Ardhi, Ukatili wa Nyumbani, Mirathi, Ajira, na Miongozo ya Dhamana 2022.',
     dashboardTitle: 'Dashibodi Yangu Binafsi',
-    portalTitle: 'Lango la Mawakili na Mashirika ya Kisheria',
+    portalTitle: 'Dashibodi ya Taasisi za Kisheria',
     adminTitle: 'Dashibodi ya Utawala na Uthibitishaji',
     auth: {
       signInTitle: 'Ingia HakiConnect',
