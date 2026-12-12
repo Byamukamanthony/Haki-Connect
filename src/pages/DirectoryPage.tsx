@@ -583,7 +583,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                     required
                     value={refSummary}
                     onChange={(e) => setRefSummary(e.target.value)}
-                    placeholder="Example: A family member was arrested yesterday and needs urgent Police Bond or Court Bail assistance..."
+                    placeholder="Example: Arrested family member needs police bond or bail..."
                     className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
                   />
                 </div>
