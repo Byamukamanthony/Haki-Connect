@@ -197,11 +197,11 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 </span>
               </button>
 
-              <div className="grid grid-cols-2 gap-3 flex-none md:min-h-[180px]">
+              <div className="grid grid-cols-2 gap-3 flex-none md:min-h-[156px]">
                 <button
                   type="button"
                   onClick={() => onNavigate('/directory/')}
-                  className="min-h-[132px] md:min-h-full text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#1E1A24] px-3.5 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  className="min-h-[116px] md:min-h-full text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#1E1A24] px-3.5 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="text-[11px] text-[#6B6475]">Legal aid</div>
