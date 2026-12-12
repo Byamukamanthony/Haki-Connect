@@ -88,7 +88,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
             <div className="rounded-2xl border border-[#E4D9F2] bg-white p-5 space-y-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-[#1E1A24]">Ugandan Case Law Library</h3>
-                <p className="text-xs text-[#6B6475] mt-1">Curated judgments linked to common legal questions. Supreme Court and Constitutional Court decisions are marked as binding; High Court examples are marked persuasive.</p>
+                <p className="text-xs text-[#6B6475] mt-1">Curated judgments linked to common legal questions. Supreme Court and Constitutional Court decisions are marked as binding. High Court authority may bind subordinate courts while carrying persuasive weight between courts of equal status; always check the applicable court hierarchy.</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <input
