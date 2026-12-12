@@ -107,7 +107,7 @@ export default function AppShell({
   return (
     <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#F8F8F6] text-[#25242A] flex flex-col pb-24 md:pb-6">
       {/* Clean Minimal Single-Row Top Bar (No pill clutter, generous whitespace) */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E8E7E3] shrink-0">
+      <header className="sticky top-0 z-30 bg-[#FBF9FD]/95 backdrop-blur-md border-b border-[#E5D9ED] shrink-0">
         <div className="mx-auto max-w-[1240px] px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           {/* Brand */}
           <button
@@ -416,7 +416,7 @@ export default function AppShell({
 
       {/* Full-width mobile navigation: evenly spaced, edge-to-edge and safe-area aware. */}
       <nav
-        className="md:hidden fixed inset-x-0 bottom-0 z-50 w-full bg-white/98 backdrop-blur-md border-t border-[#E8E7E3] shadow-[0_-4px_18px_rgba(30,26,36,0.07)] flex items-stretch gap-0 px-1 pt-1 pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed inset-x-0 bottom-0 z-50 w-full bg-[#FBF9FD]/98 backdrop-blur-md border-t border-[#DED0E9] shadow-[0_-4px_18px_rgba(30,26,36,0.07)] flex items-stretch gap-0 px-1 pt-1 pb-[env(safe-area-inset-bottom)]"
         aria-label="Mobile navigation"
       >
         {[
@@ -439,7 +439,7 @@ export default function AppShell({
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
               className={`flex-1 min-w-0 min-h-[3.6rem] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 transition-colors cursor-pointer ${
-                active ? 'text-[#68458A] bg-[#F4F0F6]' : 'text-[#77727D] hover:bg-[#F8F7F5]'
+                active ? 'text-white bg-[#5B2A86] shadow-sm' : 'text-[#77727D] hover:bg-[#F1EAF6]'
               }`}
             >
               <Icon className="w-[1.15rem] h-[1.15rem]" />
@@ -454,7 +454,7 @@ export default function AppShell({
           aria-label={showMobileMenu ? 'Close menu' : 'More services'}
           aria-expanded={showMobileMenu}
           className={`flex-1 min-w-0 min-h-[3.6rem] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 cursor-pointer transition-colors ${
-            showMobileMenu ? 'text-[#68458A] bg-[#F4F0F6]' : 'text-[#77727D] hover:bg-[#F8F7F5]'
+            showMobileMenu ? 'text-white bg-[#5B2A86] shadow-sm' : 'text-[#77727D] hover:bg-[#F1EAF6]'
           }`}
         >
           {showMobileMenu ? <X className="w-[1.15rem] h-[1.15rem]" /> : <Menu className="w-[1.15rem] h-[1.15rem]" />}
