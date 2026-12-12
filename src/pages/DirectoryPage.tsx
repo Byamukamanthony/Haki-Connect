@@ -69,9 +69,11 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   const [refSending, setRefSending] = useState(false);
   const [createdReferral, setCreatedReferral] = useState<ReferralRequest | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [pageError, setPageError] = useState('');
 
   const loadProviders = async () => {
     setLoading(true);
+    setPageError('');
     try {
       const params = new URLSearchParams();
       if (q.trim()) params.set('q', q.trim());
@@ -80,8 +82,14 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
       if (legalAidOnly) params.set('legalAid', 'true');
       if (verifiedOnly) params.set('verifiedOnly', 'true');
       const res = await fetch(`/api/providers?${params.toString()}`);
+      if (!res.ok) {
+        setPageError('Could not load legal providers right now. Please try again.');
+        return;
+      }
       const data = (await res.json()) as { providers: LegalProvider[] };
       setProviders(data.providers || []);
+    } catch {
+      setPageError('Network error loading legal directory.');
     } finally {
       setLoading(false);
     }
@@ -113,20 +121,36 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
       onNavigate('/account/login/');
       return;
     }
-    if (savedIds.has(prov.id)) {
-      await fetch(`/api/saved/providers/${encodeURIComponent(prov.id)}`, { method: 'DELETE' });
-      setSavedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(prov.id);
-        return next;
-      });
-    } else {
-      await fetch('/api/saved/providers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ providerId: prov.id }),
-      });
-      setSavedIds((prev) => new Set(prev).add(prov.id));
+    setPageError('');
+    try {
+      if (savedIds.has(prov.id)) {
+        const res = await fetch(`/api/saved/providers/${encodeURIComponent(prov.id)}`, {
+          method: 'DELETE',
+        });
+        if (!res.ok) {
+          setPageError('Could not remove saved provider.');
+          return;
+        }
+        setSavedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(prov.id);
+          return next;
+        });
+      } else {
+        const res = await fetch('/api/saved/providers', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ providerId: prov.id }),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          setPageError(data.error || 'Could not bookmark provider.');
+          return;
+        }
+        setSavedIds((prev) => new Set(prev).add(prov.id));
+      }
+    } catch {
+      setPageError('Network error saving provider.');
     }
   };
 
@@ -274,6 +298,12 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
           </div>
         </section>
 
+        {pageError && (
+          <div className="rounded-2xl bg-[#FDF1EF] border border-[#8A1F11]/30 text-[#8A1F11] px-4 py-3 text-xs font-semibold">
+            {pageError}
+          </div>
+        )}
+
         {/* Clean Uncluttered Directory Cards */}
         {loading ? (
           <div className="rounded-2xl bg-white p-8 text-center text-sm text-[#6B6475]">
@@ -379,7 +409,12 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
 
       {/* Profile Modal */}
       {selectedProfile && (
-        <div className="fixed inset-0 z-50 bg-[#1E1A24]/55 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-[#1E1A24]/55 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedProfile(null);
+          }}
+        >
           <div className="bg-white rounded-3xl shadow-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -421,7 +456,16 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               {selectedProfile.website && (
                 <div className="flex items-center gap-2">
                   <Globe className="w-4 h-4 text-[#5B2A86]" />
-                  <a href={selectedProfile.website} target="_blank" rel="noreferrer" className="text-[#5B2A86] underline">
+                  <a
+                    href={
+                      /^https?:\/\//i.test(selectedProfile.website)
+                        ? selectedProfile.website
+                        : `https://${selectedProfile.website}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#5B2A86] underline"
+                  >
                     {selectedProfile.website}
                   </a>
                 </div>
@@ -455,7 +499,16 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
 
       {/* Referral Modal */}
       {referralTarget && (
-        <div className="fixed inset-0 z-50 bg-[#1E1A24]/55 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-[#1E1A24]/55 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setReferralTarget(null);
+              setCreatedReferral(null);
+              setErrorMsg('');
+            }
+          }}
+        >
           <div className="bg-white rounded-3xl shadow-xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-lg text-[#1E1A24]">
@@ -463,7 +516,11 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               </h3>
               <button
                 type="button"
-                onClick={() => setReferralTarget(null)}
+                onClick={() => {
+                  setReferralTarget(null);
+                  setCreatedReferral(null);
+                  setErrorMsg('');
+                }}
                 className="text-[#6B6475] cursor-pointer"
               >
                 <X className="w-5 h-5" />

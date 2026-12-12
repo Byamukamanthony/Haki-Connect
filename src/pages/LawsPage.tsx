@@ -154,6 +154,18 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
 
             {previewPdf && (
               <div className="rounded-xl overflow-hidden border-2 border-[#5B2A86]">
+                <div className="bg-[#F3EEF9] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5B2A86] border-b border-[#E4D9F2]">
+                  <span className="font-semibold">Official Statutory PDF Preview</span>
+                  <a
+                    href={previewPdf}
+                    download
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold underline"
+                  >
+                    Open / Download directly if preview is blank
+                  </a>
+                </div>
                 <iframe
                   title={selected.title}
                   src={previewPdf}

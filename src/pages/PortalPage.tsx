@@ -14,6 +14,7 @@ import AppShell from '../components/AppShell';
 import { useApp } from '../context/AppContext';
 import { LEGAL_SPECIALTIES, UGANDA_DISTRICTS } from '../data/legalCorpus';
 import type { LegalProvider, LegalSpecialty, ReferralRequest } from '../types';
+import { downloadProtectedFile } from '../utils/download';
 
 interface PortalPageProps {
   onNavigate: (path: string) => void;
@@ -42,9 +43,10 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
   const [ulsRollNumber, setUlsRollNumber] = useState('');
   const [bio, setBio] = useState('');
 
-  // Certificate upload state per provider
+  // Certificate upload / download state per provider
   const [uploadFiles, setUploadFiles] = useState<Record<string, File | null>>({});
   const [expiryDates, setExpiryDates] = useState<Record<string, string>>({});
+  const [downloadingCertId, setDownloadingCertId] = useState<string | null>(null);
 
   const loadPortalData = async () => {
     setLoading(true);
@@ -56,17 +58,31 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
       if (pRes.ok) {
         const pData = (await pRes.json()) as { providers: LegalProvider[] };
         setProviders(pData.providers || []);
+      } else {
+        setErrorMsg('Could not load provider profiles.');
       }
-      if (rRes && rRes.ok) {
-        const rData = (await rRes.json()) as { referrals: ReferralRequest[] };
-        setReferrals(rData.referrals || []);
+      if (rRes) {
+        if (rRes.ok) {
+          const rData = (await rRes.json()) as { referrals: ReferralRequest[] };
+          setReferrals(rData.referrals || []);
+        } else {
+          setErrorMsg('Could not load incoming referrals.');
+        }
       }
+    } catch {
+      setErrorMsg('Network error loading portal data.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (user) {
+      setDistrict((prev) => (prev === 'Kampala' && user.district ? user.district : prev));
+      setTown((prev) => prev || user.town || '');
+      setPhone((prev) => prev || user.phone || '');
+      setEmail((prev) => prev || user.email || '');
+    }
     void loadPortalData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
@@ -162,12 +178,39 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
   };
 
   const handleReferralStatus = async (refId: string, status: ReferralRequest['status']) => {
-    await fetch(`/api/referrals/${encodeURIComponent(refId)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    await loadPortalData();
+    setErrorMsg('');
+    setStatusMsg('');
+    try {
+      const res = await fetch(`/api/referrals/${encodeURIComponent(refId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(data.error || 'Could not update referral status.');
+        return;
+      }
+      setStatusMsg(`Referral ${refId} marked as "${status}".`);
+      await loadPortalData();
+    } catch {
+      setErrorMsg('Network error updating referral status.');
+    }
+  };
+
+  const handleDownloadCert = async (prov: LegalProvider) => {
+    setErrorMsg('');
+    setDownloadingCertId(prov.id);
+    try {
+      await downloadProtectedFile(
+        `/api/providers/${encodeURIComponent(prov.id)}/certificate`,
+        prov.certificateOriginalName || 'practising-certificate.pdf'
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not download certificate.');
+    } finally {
+      setDownloadingCertId(null);
+    }
   };
 
   const badgeTone = (status: LegalProvider['verificationStatus']) => {
@@ -340,14 +383,16 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                           <FileCheck2 className="w-3.5 h-3.5" />
                           Stored securely: {p.certificateOriginalName}
                         </span>
-                        <a
-                          href={`/api/providers/${encodeURIComponent(p.id)}/certificate`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#5B2A86] font-bold underline"
+                        <button
+                          type="button"
+                          disabled={downloadingCertId === p.id}
+                          onClick={() => void handleDownloadCert(p)}
+                          className="text-[#5B2A86] font-bold underline cursor-pointer disabled:opacity-60"
                         >
-                          Download My Certificate
-                        </a>
+                          {downloadingCertId === p.id
+                            ? 'Downloading...'
+                            : 'Download My Certificate'}
+                        </button>
                       </div>
                     )}
                   </div>

@@ -143,10 +143,28 @@ export async function syncUserProfileToFirestore(profile: AuthUser): Promise<voi
   const fbUser = auth.currentUser;
   if (!fbUser) return;
   const now = new Date().toISOString();
-  const path = `users/${fbUser.uid}`;
+  const userRef = doc(db, 'users', fbUser.uid);
   try {
+    const snap = await getDocFromServer(userRef).catch(() => null);
+    if (snap && snap.exists()) {
+      await setDoc(
+        userRef,
+        {
+          username: profile.username,
+          fullName: profile.fullName || '',
+          phone: profile.phone || '',
+          district: profile.district || '',
+          town: profile.town || '',
+          village: profile.village || '',
+          preferredLanguage: profile.preferredLanguage || 'English',
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+      return;
+    }
     await setDoc(
-      doc(db, 'users', fbUser.uid),
+      userRef,
       {
         uid: fbUser.uid,
         username: profile.username,
@@ -158,7 +176,7 @@ export async function syncUserProfileToFirestore(profile: AuthUser): Promise<voi
         town: profile.town || '',
         village: profile.village || '',
         preferredLanguage: profile.preferredLanguage || 'English',
-        role: profile.role || 'general_user',
+        role: 'general_user',
         authProvider: profile.authProvider || 'google',
         createdAt: profile.createdAt || now,
         updatedAt: now,

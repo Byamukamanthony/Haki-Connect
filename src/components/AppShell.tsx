@@ -47,6 +47,8 @@ export default function AppShell({
   const [errTarget, setErrTarget] = useState('Legal Information');
   const [errDesc, setErrDesc] = useState('');
   const [errStatus, setErrStatus] = useState('');
+  const [errIsError, setErrIsError] = useState(false);
+  const [errBusy, setErrBusy] = useState(false);
 
   const primaryNav = [
     { path: '/', label: t.nav.overview, icon: Home },
@@ -71,7 +73,10 @@ export default function AppShell({
 
   const submitErrorReport = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (errBusy) return;
     setErrStatus('');
+    setErrIsError(false);
+    setErrBusy(true);
     try {
       const res = await fetch('/api/error-reports', {
         method: 'POST',
@@ -80,17 +85,22 @@ export default function AppShell({
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
+        setErrIsError(true);
         setErrStatus(data.error || 'Could not submit report.');
         return;
       }
       setErrDesc('');
+      setErrIsError(false);
       setErrStatus('Thank you. Your report has been logged for review.');
       setTimeout(() => {
         setShowErrorModal(false);
         setErrStatus('');
       }, 1400);
     } catch {
+      setErrIsError(true);
       setErrStatus('Network error while submitting report.');
+    } finally {
+      setErrBusy(false);
     }
   };
 
@@ -229,44 +239,50 @@ export default function AppShell({
                   )}
                 </button>
                 {showNotifs && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-[#E4D9F2] shadow-lg z-40 p-3">
-                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#F3EEF9]">
-                      <span className="text-xs font-bold text-[#1E1A24]">Notifications</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowNotifs(false)}
-                        className="text-[#6B6475] hover:text-[#1E1A24] cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                    {notifications.length === 0 ? (
-                      <p className="text-xs text-[#6B6475] py-3">All caught up.</p>
-                    ) : (
-                      <div className="space-y-2 max-h-60 overflow-y-auto">
-                        {notifications.slice(0, 6).map((n) => (
-                          <div
-                            key={n.id}
-                            onClick={() => {
-                              void markNotificationRead(n.id);
-                              if (n.linkPath) {
-                                setShowNotifs(false);
-                                onNavigate(n.linkPath);
-                              }
-                            }}
-                            className={`p-2.5 rounded-xl text-xs cursor-pointer transition-colors ${
-                              n.read
-                                ? 'bg-[#FAF8FD] text-[#6B6475]'
-                                : 'bg-[#F3EEF9] text-[#1E1A24]'
-                            }`}
-                          >
-                            <div className="font-bold text-[#5B2A86]">{n.title}</div>
-                            <div className="mt-0.5 leading-snug">{n.body}</div>
-                          </div>
-                        ))}
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setShowNotifs(false)}
+                    />
+                    <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-[#E4D9F2] shadow-lg z-40 p-3">
+                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#F3EEF9]">
+                        <span className="text-xs font-bold text-[#1E1A24]">Notifications</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowNotifs(false)}
+                          className="text-[#6B6475] hover:text-[#1E1A24] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
-                    )}
-                  </div>
+                      {notifications.length === 0 ? (
+                        <p className="text-xs text-[#6B6475] py-3">All caught up.</p>
+                      ) : (
+                        <div className="space-y-2 max-h-60 overflow-y-auto">
+                          {notifications.slice(0, 6).map((n) => (
+                            <div
+                              key={n.id}
+                              onClick={() => {
+                                void markNotificationRead(n.id);
+                                if (n.linkPath) {
+                                  setShowNotifs(false);
+                                  onNavigate(n.linkPath);
+                                }
+                              }}
+                              className={`p-2.5 rounded-xl text-xs cursor-pointer transition-colors ${
+                                n.read
+                                  ? 'bg-[#FAF8FD] text-[#6B6475]'
+                                  : 'bg-[#F3EEF9] text-[#1E1A24]'
+                              }`}
+                            >
+                              <div className="font-bold text-[#5B2A86]">{n.title}</div>
+                              <div className="mt-0.5 leading-snug">{n.body}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -449,7 +465,16 @@ export default function AppShell({
 
       {/* Report Error Modal */}
       {showErrorModal && (
-        <div className="fixed inset-0 z-50 bg-[#1E1A24]/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-[#1E1A24]/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowErrorModal(false);
+              setErrStatus('');
+              setErrIsError(false);
+            }
+          }}
+        >
           <div className="bg-white rounded-3xl border border-[#E4D9F2] shadow-xl max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display font-bold text-lg text-[#1E1A24] flex items-center gap-2">
@@ -458,7 +483,11 @@ export default function AppShell({
               </h3>
               <button
                 type="button"
-                onClick={() => setShowErrorModal(false)}
+                onClick={() => {
+                  setShowErrorModal(false);
+                  setErrStatus('');
+                  setErrIsError(false);
+                }}
                 className="text-[#6B6475] hover:text-[#1E1A24] cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -493,23 +522,32 @@ export default function AppShell({
                 />
               </div>
               {errStatus && (
-                <div className="text-xs font-semibold text-[#5B2A86] bg-[#F3EEF9] p-2.5 rounded-xl">
+                <div
+                  className={`text-xs font-semibold p-2.5 rounded-xl ${
+                    errIsError ? 'text-[#8A1F11] bg-[#FDF1EF]' : 'text-[#2E7D4F] bg-[#E8F5EE]'
+                  }`}
+                >
                   {errStatus}
                 </div>
               )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowErrorModal(false)}
+                  onClick={() => {
+                    setShowErrorModal(false);
+                    setErrStatus('');
+                    setErrIsError(false);
+                  }}
                   className="px-4 py-2 rounded-full border border-[#E4D9F2] text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-full bg-[#5B2A86] text-white text-xs font-semibold cursor-pointer"
+                  disabled={errBusy}
+                  className="px-4 py-2 rounded-full bg-[#5B2A86] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                 >
-                  Submit
+                  {errBusy ? 'Submitting...' : 'Submit'}
                 </button>
               </div>
             </form>

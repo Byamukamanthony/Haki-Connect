@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  APILoadingStatus,
   APIProvider,
   AdvancedMarker,
   Map as GoogleMap,
   MapCameraChangedEvent,
   MapCameraProps,
   Pin,
+  useApiLoadingStatus,
 } from '@vis.gl/react-google-maps';
 import {
   CheckCircle2,
@@ -38,6 +40,16 @@ const DISPUTE_TYPES = [
 
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 
+function ReportMapLoadWatcher({ onFail }: { onFail: () => void }) {
+  const status = useApiLoadingStatus();
+  useEffect(() => {
+    if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
+      onFail();
+    }
+  }, [status, onFail]);
+  return null;
+}
+
 export default function ReportPage({ onNavigate, quotaExceeded = false }: ReportPageProps) {
   const { user } = useApp();
   const initialCoords =
@@ -62,14 +74,20 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
   const [errorMsg, setErrorMsg] = useState('');
   const [submittedCase, setSubmittedCase] = useState<CaseItem | null>(null);
   const [recording, setRecording] = useState(false);
+  const [useOsmFallback, setUseOsmFallback] = useState<boolean>(!MAPS_KEY || quotaExceeded);
 
+  const hasPinnedRef = useRef(false);
   const leafletDivRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const leafletMapRef = useRef<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const leafletMarkerRef = useRef<any>(null);
 
-  const useOsmFallback = !MAPS_KEY || quotaExceeded;
+  useEffect(() => {
+    if (quotaExceeded || !MAPS_KEY) {
+      setUseOsmFallback(true);
+    }
+  }, [quotaExceeded]);
 
   const reverseLookupPlace = useCallback(async (lat: number, lng: number) => {
     try {
@@ -88,45 +106,96 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
   }, []);
 
   useEffect(() => {
+    if (user?.phone) {
+      setPhone((prev) => prev || user.phone || '');
+    }
+    if (!hasPinnedRef.current && user?.district && UGANDA_DISTRICT_COORDS[user.district]) {
+      const target = UGANDA_DISTRICT_COORDS[user.district];
+      setCoords(target);
+      setCamera({ center: target, zoom: 13 });
+      setPlace(`${user.town ? `${user.town}, ` : ''}${user.district}`);
+    }
+  }, [user?.district, user?.town, user?.phone]);
+
+  // 1. Initialize Leaflet fallback map once
+  useEffect(() => {
     if (!useOsmFallback) {
       if (leafletMapRef.current) {
         leafletMapRef.current.remove();
         leafletMapRef.current = null;
+        leafletMarkerRef.current = null;
       }
       return;
     }
     const L = window.L;
-    if (!L || !leafletDivRef.current) return;
+    if (!L || !leafletDivRef.current || leafletMapRef.current) return;
 
-    if (!leafletMapRef.current) {
-      const m = L.map(leafletDivRef.current).setView([coords.lat, coords.lng], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19,
-      }).addTo(m);
+    const m = L.map(leafletDivRef.current).setView([coords.lat, coords.lng], camera.zoom || 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(m);
 
-      const mk = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(m);
-      mk.on('dragend', () => {
-        const pos = mk.getLatLng();
-        const next = { lat: Number(pos.lat.toFixed(5)), lng: Number(pos.lng.toFixed(5)) };
-        setCoords(next);
-        setCamera({ center: next, zoom: m.getZoom() });
-        void reverseLookupPlace(next.lat, next.lng);
+    const mk = L.marker([coords.lat, coords.lng], { draggable: true }).addTo(m);
+    mk.on('dragend', () => {
+      hasPinnedRef.current = true;
+      const pos = mk.getLatLng();
+      const next = { lat: Number(pos.lat.toFixed(5)), lng: Number(pos.lng.toFixed(5)) };
+      setCoords(next);
+      setCamera({ center: next, zoom: m.getZoom() });
+      void reverseLookupPlace(next.lat, next.lng);
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    m.on('click', (e: any) => {
+      hasPinnedRef.current = true;
+      const next = { lat: Number(e.latlng.lat.toFixed(5)), lng: Number(e.latlng.lng.toFixed(5)) };
+      mk.setLatLng(next);
+      setCoords(next);
+      void reverseLookupPlace(next.lat, next.lng);
+    });
+    m.on('moveend', () => {
+      const c = m.getCenter();
+      const z = m.getZoom();
+      setCamera((prev) => {
+        if (
+          Math.abs(prev.center.lat - c.lat) < 0.0002 &&
+          Math.abs(prev.center.lng - c.lng) < 0.0002 &&
+          prev.zoom === z
+        ) {
+          return prev;
+        }
+        return { center: { lat: c.lat, lng: c.lng }, zoom: z };
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      m.on('click', (e: any) => {
-        const next = { lat: Number(e.latlng.lat.toFixed(5)), lng: Number(e.latlng.lng.toFixed(5)) };
-        mk.setLatLng(next);
-        setCoords(next);
-        void reverseLookupPlace(next.lat, next.lng);
-      });
-      leafletMapRef.current = m;
-      leafletMarkerRef.current = mk;
-    } else {
-      leafletMapRef.current.setView([camera.center.lat, camera.center.lng], camera.zoom || 13);
-      leafletMarkerRef.current?.setLatLng([coords.lat, coords.lng]);
+    });
+
+    leafletMapRef.current = m;
+    leafletMarkerRef.current = mk;
+    setTimeout(() => m.invalidateSize(), 120);
+
+    return () => {
+      m.remove();
+      leafletMapRef.current = null;
+      leafletMarkerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useOsmFallback, reverseLookupPlace]);
+
+  // 2. Sync programmatic camera jumps & marker coordinates in Leaflet cleanly
+  useEffect(() => {
+    if (!useOsmFallback || !leafletMapRef.current) return;
+    leafletMarkerRef.current?.setLatLng([coords.lat, coords.lng]);
+    const m = leafletMapRef.current;
+    const cur = m.getCenter();
+    const curZoom = m.getZoom();
+    const targetZoom = camera.zoom || 13;
+    if (
+      Math.abs(cur.lat - camera.center.lat) > 0.0005 ||
+      Math.abs(cur.lng - camera.center.lng) > 0.0005 ||
+      curZoom !== targetZoom
+    ) {
+      m.setView([camera.center.lat, camera.center.lng], targetZoom);
     }
-  }, [useOsmFallback, coords.lat, coords.lng, camera.center.lat, camera.center.lng, camera.zoom, reverseLookupPlace]);
+  }, [useOsmFallback, coords.lat, coords.lng, camera.center.lat, camera.center.lng, camera.zoom]);
 
   const handleCameraChanged = useCallback((ev: MapCameraChangedEvent) => {
     setCamera(ev.detail);
@@ -137,6 +206,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
       setGeoNotice('Geolocation is unavailable in this browser. Pick a district or click the map.');
       return;
     }
+    hasPinnedRef.current = true;
     setGeoNotice('Detecting GPS coordinates...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -157,6 +227,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
 
   const handleDistrictJump = (districtName: string) => {
     if (!districtName) return;
+    hasPinnedRef.current = true;
     setPlace(`${districtName}, Uganda`);
     const target = UGANDA_DISTRICT_COORDS[districtName];
     if (target) {
@@ -172,20 +243,29 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
       setErrorMsg('Voice input requires Chrome or Edge. Please type your description.');
       return;
     }
-    const rec = new SpeechRec();
-    rec.lang = 'en-UG';
-    setRecording(true);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    rec.onresult = (event: any) => {
-      const transcript = event?.results?.[0]?.[0]?.transcript || '';
-      if (transcript) {
-        setDescription((prev) => (prev ? `${prev} ${transcript}` : transcript));
-      }
+    setErrorMsg('');
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'en-UG';
+      setRecording(true);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rec.onresult = (event: any) => {
+        const transcript = event?.results?.[0]?.[0]?.transcript || '';
+        if (transcript) {
+          setDescription((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        }
+        setRecording(false);
+      };
+      rec.onerror = () => {
+        setRecording(false);
+        setErrorMsg('Microphone permission was denied or unavailable.');
+      };
+      rec.onend = () => setRecording(false);
+      rec.start();
+    } catch {
       setRecording(false);
-    };
-    rec.onerror = () => setRecording(false);
-    rec.onend = () => setRecording(false);
-    rec.start();
+      setErrorMsg('Could not start voice input. Please type your description.');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -306,14 +386,25 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                     Pin Where the Problem Happened
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleLocateMe}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] border border-[#E4D9F2] text-[#5B2A86] px-3.5 py-2 text-xs font-bold cursor-pointer"
-                >
-                  <Navigation className="w-3.5 h-3.5" />
-                  Use My GPS Location
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleLocateMe}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] border border-[#E4D9F2] text-[#5B2A86] px-3.5 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    Use My GPS Location
+                  </button>
+                  {MAPS_KEY && !quotaExceeded && (
+                    <button
+                      type="button"
+                      onClick={() => setUseOsmFallback((v) => !v)}
+                      className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] hover:bg-[#F3EEF9] text-[#5B2A86] px-3 py-2 text-xs font-semibold cursor-pointer"
+                    >
+                      {useOsmFallback ? 'Use Google Maps' : 'Use OpenStreetMap'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <p className="text-xs text-[#6B6475]">
@@ -322,7 +413,13 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
 
               <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[290px] bg-[#F3EEF9]">
                 {!useOsmFallback && MAPS_KEY ? (
-                  <APIProvider apiKey={MAPS_KEY} libraries={['marker']} region="UG">
+                  <APIProvider
+                    apiKey={MAPS_KEY}
+                    libraries={['marker']}
+                    region="UG"
+                    onError={() => setUseOsmFallback(true)}
+                  >
+                    <ReportMapLoadWatcher onFail={() => setUseOsmFallback(true)} />
                     <GoogleMap
                       mapId="DEMO_MAP_ID"
                       internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
@@ -335,12 +432,14 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                       onClick={(ev) => {
                         const ll = ev.detail.latLng;
                         if (ll) {
+                          hasPinnedRef.current = true;
                           const lat = Number(ll.lat.toFixed(5));
                           const lng = Number(ll.lng.toFixed(5));
                           setCoords({ lat, lng });
                           void reverseLookupPlace(lat, lng);
                         }
                       }}
+                      style={{ width: '100%', height: '100%' }}
                       className="w-full h-full"
                     >
                       <AdvancedMarker
@@ -349,6 +448,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                         onDragEnd={(ev) => {
                           const ll = ev.latLng;
                           if (ll) {
+                            hasPinnedRef.current = true;
                             const lat = Number(ll.lat().toFixed(5));
                             const lng = Number(ll.lng().toFixed(5));
                             setCoords({ lat, lng });

@@ -1620,8 +1620,20 @@ async function startServer() {
       res.status(403).json({ error: 'Forbidden' });
       return;
     }
-    if ((user.role === 'admin' || isProviderOwner) && req.body?.status) {
-      referral.status = req.body.status;
+    if ((user.role === 'admin' || isProviderOwner) && req.body?.status !== undefined) {
+      const allowedStatuses: ReferralRequest['status'][] = [
+        'Submitted',
+        'Acknowledged',
+        'Consultation Scheduled',
+        'Completed',
+        'Declined',
+      ];
+      const nextStatus = sanitizeText(req.body.status, 40) as ReferralRequest['status'];
+      if (!allowedStatuses.includes(nextStatus)) {
+        res.status(400).json({ error: 'Invalid referral status.' });
+        return;
+      }
+      referral.status = nextStatus;
       addNotification(
         db,
         referral.userId,
@@ -1867,19 +1879,21 @@ async function startServer() {
   });
 
   app.post('/api/places/nearby', rateLimit('places', 30, 60000), async (req, res) => {
-    const lat = Number(req.body?.lat);
-    const lng = Number(req.body?.lng);
+    const rawLat = req.body?.lat;
+    const rawLng = req.body?.lng;
+    const lat = rawLat === '' || rawLat === null || rawLat === undefined ? NaN : Number(rawLat);
+    const lng = rawLng === '' || rawLng === null || rawLng === undefined ? NaN : Number(rawLng);
     const queryText = sanitizeText(req.body?.queryText, 120);
     const category = sanitizeText(req.body?.category, 40) || 'all';
+    const district = sanitizeText(req.body?.district, 80);
     const apiKey = process.env.VITE_GOOGLE_MAPS_API_KEY;
 
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
       res.status(400).json({ error: 'Valid latitude and longitude are required.' });
       return;
     }
 
     const db = readDb();
-    // Always include verified Ugandan institutions sorted by distance
     const distKm = (aLat: number, aLng: number, bLat: number, bLng: number) => {
       const R = 6371;
       const dLat = ((bLat - aLat) * Math.PI) / 180;
@@ -1939,71 +1953,123 @@ async function startServer() {
 
     if (apiKey) {
       try {
-        const textQuery =
-          queryText ||
-          (category === 'police_station'
-            ? 'police station Uganda'
-            : category === 'court'
-              ? 'magistrate court OR high court Uganda'
-              : category === 'legal_aid'
-                ? 'legal aid clinic OR advocate law firm Uganda'
-                : category === 'community_office' || category === 'lc_office'
-                  ? 'local council office OR probation social welfare office OR sub county headquarters'
-                  : 'police station OR courthouse OR local government office');
+        type RawGmpPlace = {
+          id?: string;
+          displayName?: { text?: string };
+          formattedAddress?: string;
+          location?: { latitude?: number; longitude?: number };
+          primaryTypeDisplayName?: { text?: string };
+          nationalPhoneNumber?: string;
+          googleMapsUri?: string;
+        };
 
-        const gmpRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Goog-Api-Key': apiKey,
-            'X-Goog-FieldMask':
-              'places.id,places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName,places.nationalPhoneNumber,places.googleMapsUri',
-            'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
-          },
-          body: JSON.stringify({
-            textQuery,
-            regionCode: 'UG',
-            languageCode: 'en',
-            maxResultCount: 12,
-            locationBias: {
-              circle: {
-                center: { latitude: lat, longitude: lng },
-                radius: 15000.0,
-              },
+        const fieldMask =
+          'places.id,places.displayName,places.formattedAddress,places.location,places.primaryTypeDisplayName,places.nationalPhoneNumber,places.googleMapsUri';
+
+        let rawPlaces: RawGmpPlace[] = [];
+
+        if (!queryText) {
+          const nearbyTypes =
+            category === 'police_station'
+              ? ['police']
+              : category === 'court'
+                ? ['courthouse']
+                : category === 'legal_aid'
+                  ? ['lawyer']
+                  : category === 'community_office' || category === 'lc_office'
+                    ? ['local_government_office', 'city_hall']
+                    : ['police', 'courthouse', 'lawyer', 'local_government_office'];
+
+          const nearbyRes = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': apiKey,
+              'X-Goog-FieldMask': fieldMask,
+              'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
             },
-          }),
-        });
+            body: JSON.stringify({
+              includedTypes: nearbyTypes,
+              maxResultCount: 12,
+              rankPreference: 'DISTANCE',
+              regionCode: 'UG',
+              languageCode: 'en',
+              locationRestriction: {
+                circle: {
+                  center: { latitude: lat, longitude: lng },
+                  radius: 25000.0,
+                },
+              },
+            }),
+          });
 
-        if (gmpRes.status === 429) {
-          quotaExceeded = true;
-        } else if (gmpRes.ok) {
-          const gmpData = (await gmpRes.json()) as {
-            places?: Array<{
-              id?: string;
-              displayName?: { text?: string };
-              formattedAddress?: string;
-              location?: { latitude?: number; longitude?: number };
-              primaryTypeDisplayName?: { text?: string };
-              nationalPhoneNumber?: string;
-              googleMapsUri?: string;
-            }>;
-          };
-          googlePlaces = (gmpData.places || [])
-            .filter((p) => typeof p.location?.latitude === 'number' && typeof p.location?.longitude === 'number')
-            .map((p) => ({
-              id: p.id || crypto.randomUUID(),
-              name: p.displayName?.text || 'Nearby Office',
-              type: p.primaryTypeDisplayName?.text || 'Public / Legal Service',
-              address: p.formattedAddress || 'Uganda',
-              lat: p.location!.latitude!,
-              lng: p.location!.longitude!,
-              phone: p.nationalPhoneNumber,
-              distanceKm: distKm(lat, lng, p.location!.latitude!, p.location!.longitude!),
-              source: 'Google Maps Places Result' as const,
-              googleMapsUri: p.googleMapsUri,
-            }))
-            .sort((a, b) => a.distanceKm - b.distanceKm);
+          if (nearbyRes.status === 429) {
+            quotaExceeded = true;
+          } else if (nearbyRes.ok) {
+            const nearbyData = (await nearbyRes.json()) as { places?: RawGmpPlace[] };
+            rawPlaces = nearbyData.places || [];
+          }
         }
+
+        if (!quotaExceeded && (queryText || rawPlaces.length === 0)) {
+          const areaHint = district && district !== 'All' ? ` in ${district}, Uganda` : ' Uganda';
+          const textQuery = queryText
+            ? `${queryText}${district && district !== 'All' ? ` ${district}` : ''}`
+            : category === 'police_station'
+              ? `police station${areaHint}`
+              : category === 'court'
+                ? `magistrate court OR high court${areaHint}`
+                : category === 'legal_aid'
+                  ? `legal aid clinic OR advocate law firm${areaHint}`
+                  : category === 'community_office' || category === 'lc_office'
+                    ? `local council office OR probation social welfare office OR sub county headquarters${areaHint}`
+                    : `police station OR courthouse OR local government office${areaHint}`;
+
+          const gmpRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': apiKey,
+              'X-Goog-FieldMask': fieldMask,
+              'X-Goog-Maps-Solution-ID': 'gmp_mcp_codeassist_v1_aistudio',
+            },
+            body: JSON.stringify({
+              textQuery,
+              regionCode: 'UG',
+              languageCode: 'en',
+              pageSize: 12,
+              locationBias: {
+                circle: {
+                  center: { latitude: lat, longitude: lng },
+                  radius: 25000.0,
+                },
+              },
+            }),
+          });
+
+          if (gmpRes.status === 429) {
+            quotaExceeded = true;
+          } else if (gmpRes.ok) {
+            const gmpData = (await gmpRes.json()) as { places?: RawGmpPlace[] };
+            rawPlaces = gmpData.places || [];
+          }
+        }
+
+        googlePlaces = rawPlaces
+          .filter((p) => typeof p.location?.latitude === 'number' && typeof p.location?.longitude === 'number')
+          .map((p) => ({
+            id: p.id || crypto.randomUUID(),
+            name: p.displayName?.text || 'Nearby Office',
+            type: p.primaryTypeDisplayName?.text || 'Public / Legal Service',
+            address: p.formattedAddress || 'Uganda',
+            lat: p.location!.latitude!,
+            lng: p.location!.longitude!,
+            phone: p.nationalPhoneNumber,
+            distanceKm: distKm(lat, lng, p.location!.latitude!, p.location!.longitude!),
+            source: 'Google Maps Places Result' as const,
+            googleMapsUri: p.googleMapsUri,
+          }))
+          .sort((a, b) => a.distanceKm - b.distanceKm);
       } catch {
         // graceful fallback to verified institutions + client OSM
       }
@@ -2013,9 +2079,11 @@ async function startServer() {
   });
 
   app.get('/api/geocode/reverse', rateLimit('places', 45, 60000), async (req, res) => {
-    const lat = Number(req.query?.lat);
-    const lng = Number(req.query?.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    const rawLat = req.query?.lat;
+    const rawLng = req.query?.lng;
+    const lat = rawLat === '' || rawLat === undefined ? NaN : Number(rawLat);
+    const lng = rawLng === '' || rawLng === undefined ? NaN : Number(rawLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
       res.status(400).json({ error: 'Valid coordinates required.' });
       return;
     }
@@ -2221,19 +2289,39 @@ async function startServer() {
     const adminUser = (req as express.Request & { adminUser: UserRecord }).adminUser;
     const name = sanitizeText(req.body?.name, 160);
     const district = sanitizeText(req.body?.district, 80);
-    const category = req.body?.category || 'police_station';
+    const allowedCats: PublicInstitution['category'][] = [
+      'police_station',
+      'lc_office',
+      'court',
+      'legal_aid',
+      'community_office',
+    ];
+    const requestedCat = sanitizeText(req.body?.category || 'police_station', 40) as PublicInstitution['category'];
+    if (!allowedCats.includes(requestedCat)) {
+      res.status(400).json({ error: 'Invalid institution category.' });
+      return;
+    }
     const address = sanitizeText(req.body?.address, 200);
-    const lat = Number(req.body?.lat);
-    const lng = Number(req.body?.lng);
-    if (!name || !district || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-      res.status(400).json({ error: 'Name, district, latitude, and longitude are required.' });
+    const rawLat = req.body?.lat;
+    const rawLng = req.body?.lng;
+    const lat = rawLat === '' || rawLat === null || rawLat === undefined ? NaN : Number(rawLat);
+    const lng = rawLng === '' || rawLng === null || rawLng === undefined ? NaN : Number(rawLng);
+    if (
+      !name ||
+      !district ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lng) > 180
+    ) {
+      res.status(400).json({ error: 'Name, district, and valid latitude/longitude are required.' });
       return;
     }
     const db = readDb();
     const item: PublicInstitution = {
       id: `inst-${crypto.randomUUID().slice(0, 8)}`,
       name,
-      category,
+      category: requestedCat,
       district,
       town: sanitizeText(req.body?.town, 80) || district,
       address: address || `${district}, Uganda`,
@@ -2258,11 +2346,53 @@ async function startServer() {
       res.status(404).json({ error: 'Report not found.' });
       return;
     }
-    if (req.body?.status) report.status = req.body.status;
+    if (req.body?.status !== undefined) {
+      const allowedStatuses: ErrorReportItem['status'][] = ['Open', 'Reviewing', 'Resolved'];
+      const nextStatus = sanitizeText(req.body.status, 30) as ErrorReportItem['status'];
+      if (!allowedStatuses.includes(nextStatus)) {
+        res.status(400).json({ error: 'Invalid error report status.' });
+        return;
+      }
+      report.status = nextStatus;
+    }
     if (req.body?.adminNotes !== undefined) report.adminNotes = sanitizeText(req.body.adminNotes, 500);
     addAuditLog(db, adminUser, 'ERROR_REPORT_UPDATED', 'error_report', report.id, `Status: ${report.status}`);
     writeDb(db);
     res.json({ report });
+  });
+
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    const msg = err instanceof Error ? err.message : 'Unexpected server error.';
+    if (req.path.startsWith('/api/')) {
+      try {
+        const db = readDb();
+        db.systemErrors.unshift({
+          id: crypto.randomUUID(),
+          route: req.path,
+          message: msg,
+          createdAt: new Date().toISOString(),
+        });
+        db.systemErrors = db.systemErrors.slice(0, 200);
+        writeDb(db);
+      } catch {
+        // ignore log write failure
+      }
+      res.status(500).json({ error: msg });
+      return;
+    }
+    next(err);
   });
 
   if (process.env.NODE_ENV !== 'production') {

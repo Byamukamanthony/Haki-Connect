@@ -25,6 +25,7 @@ import {
   loadUserFirestoreCases,
   sendResetEmailFirebase,
   signInWithGoogleFirebase,
+  signOutFirebase,
   syncUserProfileToFirestore,
 } from '../firebase';
 import type {
@@ -88,6 +89,9 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
   const [resetNewPass, setResetNewPass] = useState('');
   const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
   const [resetPreview, setResetPreview] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetStatus, setResetStatus] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
 
   // Personal Dashboard state (Step 6)
   const [dashTab, setDashTab] = useState<
@@ -101,6 +105,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
   const [conversations, setConversations] = useState<SavedConversation[]>([]);
   const [dashLoading, setDashLoading] = useState(false);
   const [dashMessage, setDashMessage] = useState('');
+  const [dashError, setDashError] = useState('');
 
   // Profile editor fields
   const [editName, setEditName] = useState('');
@@ -113,6 +118,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
   const loadDashboard = async () => {
     if (!user) return;
     setDashLoading(true);
+    setDashError('');
     try {
       const [cRes, sRes, rRes, aRes, fbCases] = await Promise.all([
         fetch('/api/cases'),
@@ -146,6 +152,8 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       setConversations(sJson.conversations || []);
       setReferrals(rJson.referrals || []);
       setAssessments(aJson.assessments || []);
+    } catch {
+      setDashError('Could not load some dashboard records. Please check your connection and retry.');
     } finally {
       setDashLoading(false);
     }
@@ -240,6 +248,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         setAuthError(data.error || 'Incorrect credentials.');
         return;
       }
+      await signOutFirebase().catch(() => undefined);
       setClientSessionToken(data.sessionToken);
       await refreshAuth();
       onNavigate('/account/cases/');
@@ -282,6 +291,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         setAuthError(data.error || 'Could not create account.');
         return;
       }
+      await signOutFirebase().catch(() => undefined);
       setClientSessionToken(data.sessionToken);
       await setLanguage(prefLang);
       await refreshAuth();
@@ -352,6 +362,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         setAuthError(data.error || 'Invalid OTP code.');
         return;
       }
+      await signOutFirebase().catch(() => undefined);
       setClientSessionToken(data.sessionToken);
       await refreshAuth();
       onNavigate('/account/cases/');
@@ -362,10 +373,31 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
     }
   };
 
+  const openResetModal = () => {
+    setResetError('');
+    setResetStatus('');
+    setResetPreview('');
+    setResetToken('');
+    setResetNewPass('');
+    setResetStep('request');
+    setShowReset(true);
+  };
+
+  const closeResetModal = () => {
+    setShowReset(false);
+    setResetError('');
+    setResetStatus('');
+    setResetPreview('');
+    setResetStep('request');
+    setResetBusy(false);
+  };
+
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthError('');
-    setAuthStatus('');
+    if (resetBusy) return;
+    setResetError('');
+    setResetStatus('');
+    setResetBusy(true);
     try {
       if (resetStep === 'request') {
         void sendResetEmailFirebase(resetEmail).catch(() => undefined);
@@ -380,10 +412,10 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
           error?: string;
         };
         if (!res.ok) {
-          setAuthError(data.error || 'Reset failed.');
+          setResetError(data.error || 'Reset failed.');
           return;
         }
-        setAuthStatus(data.message || 'Recovery code generated.');
+        setResetStatus(data.message || 'Recovery code generated.');
         if (data.previewToken) {
           setResetPreview(data.previewToken);
           setResetStep('confirm');
@@ -396,21 +428,23 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         });
         const data = (await res.json()) as { message?: string; error?: string };
         if (!res.ok) {
-          setAuthError(data.error || 'Could not reset password.');
+          setResetError(data.error || 'Could not reset password.');
           return;
         }
-        setAuthStatus(data.message || 'Password updated.');
-        setShowReset(false);
-        setResetStep('request');
+        setAuthStatus(data.message || 'Password updated. You can now sign in.');
+        closeResetModal();
       }
     } catch {
-      setAuthError('Network error while resetting password.');
+      setResetError('Network error while resetting password.');
+    } finally {
+      setResetBusy(false);
     }
   };
 
   const saveProfileSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setDashMessage('');
+    setDashError('');
     try {
       const res = await fetch('/api/auth/profile', {
         method: 'PATCH',
@@ -433,34 +467,63 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         await refreshAuth();
         setDashMessage('Profile, residence details, and preferred language saved.');
       } else {
-        setDashMessage('Could not update profile. Please try signing in again.');
+        setDashError('Could not update profile. Please try signing in again.');
       }
     } catch {
-      setDashMessage('Network error while saving profile.');
+      setDashError('Network error while saving profile.');
     }
   };
 
+  const escapeHtmlText = (v: string) =>
+    v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
   const printGuidancePdf = (item: SavedGuidanceItem) => {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-    const html = `<!doctype html><html><head><title>${item.title}</title>
-      <style>body{font-family:Arial,sans-serif;padding:32px;color:#1E1A24;line-height:1.55;}
-      h1{color:#5B2A86;font-size:20px;margin-bottom:4px;}
-      .meta{font-size:12px;color:#6B6475;margin-bottom:18px;border-bottom:1px solid #E4D9F2;padding-bottom:8px;}
-      pre{white-space:pre-wrap;font-family:Arial,sans-serif;font-size:13px;}</style></head>
-      <body><h1>HakiConnect — ${item.title}</h1>
-      <div class="meta">Language: ${item.language} · Saved ${new Date(item.createdAt).toLocaleString()}</div>
-      <pre>${item.summary.replace(/</g, '&lt;')}</pre></body></html>`;
-    iframe.srcdoc = html;
-    iframe.onload = () => {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
-      setTimeout(() => document.body.removeChild(iframe), 1500);
-    };
+    try {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      document.body.appendChild(iframe);
+      const html = `<!doctype html><html><head><title>${escapeHtmlText(item.title)}</title>
+        <style>body{font-family:Arial,sans-serif;padding:32px;color:#1E1A24;line-height:1.55;}
+        h1{color:#5B2A86;font-size:20px;margin-bottom:4px;}
+        .meta{font-size:12px;color:#6B6475;margin-bottom:18px;border-bottom:1px solid #E4D9F2;padding-bottom:8px;}
+        pre{white-space:pre-wrap;font-family:Arial,sans-serif;font-size:13px;}</style></head>
+        <body><h1>HakiConnect — ${escapeHtmlText(item.title)}</h1>
+        <div class="meta">Language: ${escapeHtmlText(item.language)} · Saved ${escapeHtmlText(new Date(item.createdAt).toLocaleString())}</div>
+        <pre>${escapeHtmlText(item.summary)}</pre></body></html>`;
+      iframe.srcdoc = html;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          setDashError('Unable to open browser print dialog.');
+        } finally {
+          setTimeout(() => iframe.remove(), 1500);
+        }
+      };
+    } catch {
+      setDashError('Could not prepare PDF preview.');
+    }
+  };
+
+  const runDashDelete = async (url: string, after?: () => Promise<void>) => {
+    setDashError('');
+    setDashMessage('');
+    try {
+      const res = await fetch(url, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setDashError(data.error || 'Could not remove record.');
+        return;
+      }
+      if (after) await after();
+      await loadDashboard();
+    } catch {
+      setDashError('Network error while deleting record.');
+    }
   };
 
   // ==================== AUTH VIEW (WHEN LOGGED OUT OR /login OR /signup) ====================
@@ -756,7 +819,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                   <label className="text-xs font-bold">{t.auth.passwordLabel}</label>
                   <button
                     type="button"
-                    onClick={() => setShowReset(true)}
+                    onClick={openResetModal}
                     className="text-xs font-semibold text-[#5B2A86] hover:underline cursor-pointer"
                   >
                     {t.auth.forgotPassword}
@@ -809,7 +872,12 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
 
         {/* Password Reset Modal */}
         {showReset && (
-          <div className="fixed inset-0 z-50 bg-[#1E1A24]/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 z-50 bg-[#1E1A24]/50 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeResetModal();
+            }}
+          >
             <form
               onSubmit={handlePasswordReset}
               className="bg-white rounded-2xl border border-[#E4D9F2] p-5 max-w-md w-full space-y-3 shadow-xl"
@@ -826,6 +894,16 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                 placeholder="Enter your account email"
                 className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
               />
+              {resetError && (
+                <div className="text-xs bg-[#FDF1EF] border border-[#8A1F11]/30 text-[#8A1F11] p-2.5 rounded-xl font-semibold">
+                  {resetError}
+                </div>
+              )}
+              {resetStatus && (
+                <div className="text-xs bg-[#E8F5EE] border border-[#2E7D4F]/30 text-[#2E7D4F] p-2.5 rounded-xl font-semibold">
+                  {resetStatus}
+                </div>
+              )}
               {resetPreview && (
                 <div className="text-xs bg-[#F3EEF9] text-[#5B2A86] p-2.5 rounded-xl">
                   Sandbox Recovery Code: <strong className="font-mono">{resetPreview}</strong>
@@ -854,16 +932,21 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowReset(false)}
+                  onClick={closeResetModal}
                   className="rounded-full border border-[#E4D9F2] px-4 py-2 text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-full bg-[#5B2A86] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                  disabled={resetBusy}
+                  className="rounded-full bg-[#5B2A86] text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-60"
                 >
-                  {resetStep === 'request' ? 'Send Recovery Code' : 'Update Password'}
+                  {resetBusy
+                    ? 'Please wait...'
+                    : resetStep === 'request'
+                      ? 'Send Recovery Code'
+                      : 'Update Password'}
                 </button>
               </div>
             </form>
@@ -959,6 +1042,11 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         <div className="rounded-2xl bg-[#E8F5EE] border border-[#2E7D4F]/30 text-[#2E7D4F] p-3.5 text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
           {dashMessage}
+        </div>
+      )}
+      {dashError && (
+        <div className="rounded-2xl bg-[#FDF1EF] border border-[#8A1F11]/30 text-[#8A1F11] p-3.5 text-xs font-semibold">
+          {dashError}
         </div>
       )}
 
@@ -1058,12 +1146,9 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                         </button>
                         <button
                           type="button"
-                          onClick={async () => {
-                            await fetch(`/api/saved/guidance/${encodeURIComponent(g.id)}`, {
-                              method: 'DELETE',
-                            });
-                            await loadDashboard();
-                          }}
+                          onClick={() =>
+                            void runDashDelete(`/api/saved/guidance/${encodeURIComponent(g.id)}`)
+                          }
                           className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
                           title="Delete guidance"
                         >
@@ -1107,12 +1192,11 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await fetch(`/api/saved/providers/${encodeURIComponent(sp.providerId)}`, {
-                            method: 'DELETE',
-                          });
-                          await loadDashboard();
-                        }}
+                        onClick={() =>
+                          void runDashDelete(
+                            `/api/saved/providers/${encodeURIComponent(sp.providerId)}`
+                          )
+                        }
                         className="rounded-full border border-[#E4D9F2] px-2.5 py-1.5 text-xs text-[#8A1F11] cursor-pointer"
                       >
                         Remove
@@ -1182,13 +1266,11 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                       </div>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await fetch(`/api/assessments/${encodeURIComponent(a.id)}`, {
-                            method: 'DELETE',
-                          });
-                          await deleteAssessmentFromFirestore(a.id).catch(() => undefined);
-                          await loadDashboard();
-                        }}
+                        onClick={() =>
+                          void runDashDelete(`/api/assessments/${encodeURIComponent(a.id)}`, () =>
+                            deleteAssessmentFromFirestore(a.id).catch(() => undefined)
+                          )
+                        }
                         className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
                         title="Delete assessment"
                       >
@@ -1250,12 +1332,9 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await fetch(`/api/conversations/${encodeURIComponent(c.id)}`, {
-                            method: 'DELETE',
-                          });
-                          await loadDashboard();
-                        }}
+                        onClick={() =>
+                          void runDashDelete(`/api/conversations/${encodeURIComponent(c.id)}`)
+                        }
                         className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1289,10 +1368,7 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
                     </div>
                     <button
                       type="button"
-                      onClick={async () => {
-                        await fetch(`/api/cases/${encodeURIComponent(c.id)}`, { method: 'DELETE' });
-                        await loadDashboard();
-                      }}
+                      onClick={() => void runDashDelete(`/api/cases/${encodeURIComponent(c.id)}`)}
                       className="rounded-full border border-[#E4D9F2] p-1.5 text-[#8A1F11] cursor-pointer"
                       title="Delete case"
                     >

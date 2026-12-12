@@ -187,7 +187,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const markNotificationRead = useCallback(async (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    await fetch(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
+    try {
+      await fetch(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
+    } catch {
+      // ignore transient network failure when marking notification read
+    }
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;

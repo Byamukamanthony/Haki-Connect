@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  APILoadingStatus,
   APIProvider,
   AdvancedMarker,
   InfoWindow,
@@ -7,6 +8,7 @@ import {
   MapCameraChangedEvent,
   MapCameraProps,
   Pin,
+  useApiLoadingStatus,
 } from '@vis.gl/react-google-maps';
 import {
   Building2,
@@ -62,6 +64,16 @@ function distanceKmBetween(a: { lat: number; lng: number }, b: { lat: number; ln
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+function MapLoadWatcher({ onFail }: { onFail: () => void }) {
+  const status = useApiLoadingStatus();
+  useEffect(() => {
+    if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
+      onFail();
+    }
+  }, [status, onFail]);
+  return null;
+}
+
 export default function FindPage({ onNavigate, quotaExceeded = false }: FindPageProps) {
   const { user, language, t } = useApp();
   const initialCenter =
@@ -87,10 +99,14 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
   const [serverQuotaExceeded, setServerQuotaExceeded] = useState(false);
   const [useOsmFallback, setUseOsmFallback] = useState<boolean>(!MAPS_KEY || quotaExceeded);
 
+  const hasInteractedRef = useRef(false);
+  const syncedDistrictRef = useRef(false);
   const mapBoxRef = useRef<HTMLDivElement | null>(null);
   const leafletContainerRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const leafletMapRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const leafletLayerRef = useRef<any>(null);
 
   useEffect(() => {
     if (quotaExceeded || serverQuotaExceeded || !MAPS_KEY) {
@@ -99,7 +115,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
   }, [quotaExceeded, serverQuotaExceeded]);
 
   const fetchNearby = useCallback(
-    async (lat: number, lng: number, cat: string, searchQ: string) => {
+    async (lat: number, lng: number, cat: string, searchQ: string, distName?: string) => {
       setLoading(true);
       setSearchedCenter({ lat, lng });
       try {
@@ -107,7 +123,13 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
           fetch('/api/places/nearby', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lat, lng, category: cat, queryText: searchQ }),
+            body: JSON.stringify({
+              lat,
+              lng,
+              category: cat,
+              queryText: searchQ,
+              district: distName && distName !== 'All' ? distName : '',
+            }),
           }),
           fetch(`/api/institutions?category=${encodeURIComponent(cat)}`),
         ]);
@@ -134,48 +156,102 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
     []
   );
 
+  // Sync user's saved district once auth finishes loading (if user hasn't panned/selected yet)
   useEffect(() => {
-    void fetchNearby(searchedCenter.lat, searchedCenter.lng, category, queryText);
+    if (
+      !syncedDistrictRef.current &&
+      !hasInteractedRef.current &&
+      user?.district &&
+      UGANDA_DISTRICT_COORDS[user.district]
+    ) {
+      syncedDistrictRef.current = true;
+      const target = UGANDA_DISTRICT_COORDS[user.district];
+      setDistrictFilter(user.district);
+      setCamera({ center: target, zoom: 13 });
+      void fetchNearby(target.lat, target.lng, category, queryText, user.district);
+    }
+  }, [user?.district, category, queryText, fetchNearby]);
+
+  useEffect(() => {
+    void fetchNearby(searchedCenter.lat, searchedCenter.lng, category, queryText, districtFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category]);
 
-  // Leaflet fallback renderer when Google Maps is unavailable or toggled
+  // 1. Initialize / destroy Leaflet instance ONLY when toggling OSM mode
   useEffect(() => {
     if (!useOsmFallback) {
       if (leafletMapRef.current) {
         leafletMapRef.current.remove();
         leafletMapRef.current = null;
+        leafletLayerRef.current = null;
       }
       return;
     }
     const L = window.L;
-    if (!L || !leafletContainerRef.current) return;
+    if (!L || !leafletContainerRef.current || leafletMapRef.current) return;
 
-    if (!leafletMapRef.current) {
-      leafletMapRef.current = L.map(leafletContainerRef.current).setView(
-        [camera.center.lat, camera.center.lng],
-        camera.zoom || 12
-      );
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19,
-      }).addTo(leafletMapRef.current);
-      leafletMapRef.current.on('moveend', () => {
-        const c = leafletMapRef.current.getCenter();
-        const z = leafletMapRef.current.getZoom();
-        setCamera({ center: { lat: c.lat, lng: c.lng }, zoom: z });
+    const mapInstance = L.map(leafletContainerRef.current).setView(
+      [camera.center.lat, camera.center.lng],
+      camera.zoom || 12
+    );
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(mapInstance);
+
+    const layerGroup = L.layerGroup().addTo(mapInstance);
+    leafletMapRef.current = mapInstance;
+    leafletLayerRef.current = layerGroup;
+
+    mapInstance.on('moveend', () => {
+      const c = mapInstance.getCenter();
+      const z = mapInstance.getZoom();
+      hasInteractedRef.current = true;
+      setCamera((prev) => {
+        if (
+          Math.abs(prev.center.lat - c.lat) < 0.0002 &&
+          Math.abs(prev.center.lng - c.lng) < 0.0002 &&
+          prev.zoom === z
+        ) {
+          return prev;
+        }
+        return { center: { lat: c.lat, lng: c.lng }, zoom: z };
       });
-    } else {
-      leafletMapRef.current.setView([camera.center.lat, camera.center.lng], camera.zoom || 12);
-    }
-
-    const mapInstance = leafletMapRef.current;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    mapInstance.eachLayer((layer: any) => {
-      if (layer instanceof L.Marker || layer instanceof L.CircleMarker) {
-        mapInstance.removeLayer(layer);
-      }
     });
+
+    setTimeout(() => mapInstance.invalidateSize(), 120);
+
+    return () => {
+      mapInstance.remove();
+      leafletMapRef.current = null;
+      leafletLayerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useOsmFallback]);
+
+  // 2. Sync programmatic camera jumps to Leaflet ONLY when center/zoom actually differs
+  useEffect(() => {
+    if (!useOsmFallback || !leafletMapRef.current) return;
+    const mapInstance = leafletMapRef.current;
+    const cur = mapInstance.getCenter();
+    const curZoom = mapInstance.getZoom();
+    const targetZoom = camera.zoom || 12;
+    if (
+      Math.abs(cur.lat - camera.center.lat) > 0.0005 ||
+      Math.abs(cur.lng - camera.center.lng) > 0.0005 ||
+      curZoom !== targetZoom
+    ) {
+      mapInstance.setView([camera.center.lat, camera.center.lng], targetZoom);
+    }
+  }, [useOsmFallback, camera.center.lat, camera.center.lng, camera.zoom]);
+
+  // 3. Render Leaflet markers cleanly inside layerGroup without touching map viewport
+  useEffect(() => {
+    if (!useOsmFallback || !leafletLayerRef.current) return;
+    const L = window.L;
+    if (!L) return;
+    const group = leafletLayerRef.current;
+    group.clearLayers();
 
     if (userLocation) {
       L.circleMarker([userLocation.lat, userLocation.lng], {
@@ -185,7 +261,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         fillOpacity: 1,
         weight: 3,
       })
-        .addTo(mapInstance)
+        .addTo(group)
         .bindPopup('<strong>Your GPS Location</strong>');
     }
 
@@ -197,7 +273,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         fillColor: item.source === 'Verified Public Institution' ? '#5B2A86' : '#1E1A24',
         fillOpacity: 0.95,
         weight: 2,
-      }).addTo(mapInstance);
+      }).addTo(group);
       marker.bindPopup(
         `<strong>${item.name}</strong><br/><span style="font-size:11px;color:#5B2A86">${item.source}</span><br/><span style="font-size:11px">${item.address}</span>`
       );
@@ -206,18 +282,10 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         marker.openPopup();
       }
     }
-  }, [
-    useOsmFallback,
-    camera.center.lat,
-    camera.center.lng,
-    camera.zoom,
-    verifiedMatches,
-    googlePlaces,
-    userLocation,
-    selectedMarker,
-  ]);
+  }, [useOsmFallback, verifiedMatches, googlePlaces, userLocation, selectedMarker]);
 
   const handleCameraChanged = useCallback((ev: MapCameraChangedEvent) => {
+    hasInteractedRef.current = true;
     setCamera(ev.detail);
   }, []);
 
@@ -226,6 +294,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
       setLocationNotice('Geolocation is not supported in this browser. Pick a district instead.');
       return;
     }
+    hasInteractedRef.current = true;
     setLocationNotice('Detecting your current coordinates...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -247,13 +316,14 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
   };
 
   const handleDistrictChange = (d: string) => {
+    hasInteractedRef.current = true;
     setDistrictFilter(d);
     setSelectedMarker(null);
     if (d !== 'All' && UGANDA_DISTRICT_COORDS[d]) {
       const target = UGANDA_DISTRICT_COORDS[d];
       setCamera({ center: target, zoom: 13 });
       setLocationNotice(`Centered on ${d} District.`);
-      void fetchNearby(target.lat, target.lng, category, queryText);
+      void fetchNearby(target.lat, target.lng, category, queryText, d);
     } else if (d === 'All') {
       const kampala = UGANDA_DISTRICT_COORDS.Kampala;
       setCamera({ center: kampala, zoom: 12 });
@@ -264,11 +334,13 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    hasInteractedRef.current = true;
     setSelectedMarker(null);
-    void fetchNearby(camera.center.lat, camera.center.lng, category, queryText);
+    void fetchNearby(camera.center.lat, camera.center.lng, category, queryText, districtFilter);
   };
 
   const focusPlaceOnMap = (item: PlaceSearchResult) => {
+    hasInteractedRef.current = true;
     setCamera({ center: { lat: item.lat, lng: item.lng }, zoom: 15 });
     setSelectedMarker(item);
     mapBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -388,9 +460,10 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             {pannedFarFromSearch && (
               <button
                 type="button"
-                onClick={() =>
-                  void fetchNearby(camera.center.lat, camera.center.lng, category, queryText)
-                }
+                onClick={() => {
+                  setDistrictFilter('All');
+                  void fetchNearby(camera.center.lat, camera.center.lng, category, queryText);
+                }}
                 disabled={loading}
                 className="absolute top-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2] shadow-md px-4 py-2 text-xs font-bold cursor-pointer transition-colors"
               >
@@ -400,7 +473,14 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             )}
 
             {!useOsmFallback && MAPS_KEY ? (
-              <APIProvider apiKey={MAPS_KEY} libraries={['marker']} language={gmpLang} region="UG">
+              <APIProvider
+                apiKey={MAPS_KEY}
+                libraries={['marker']}
+                language={gmpLang}
+                region="UG"
+                onError={() => setUseOsmFallback(true)}
+              >
+                <MapLoadWatcher onFail={() => setUseOsmFallback(true)} />
                 <GoogleMap
                   mapId="DEMO_MAP_ID"
                   internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
@@ -410,10 +490,11 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                   gestureHandling="greedy"
                   mapTypeControl={false}
                   streetViewControl={false}
+                  style={{ width: '100%', height: '100%' }}
                   className="w-full h-full"
                 >
                   {userLocation && (
-                    <AdvancedMarker position={userLocation} title="Your GPS location">
+                    <AdvancedMarker position={userLocation} zIndex={120} title="Your GPS location">
                       <Pin background="#2E7D4F" borderColor="#FFFFFF" glyphColor="#FFFFFF" />
                     </AdvancedMarker>
                   )}
@@ -422,6 +503,14 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                     <AdvancedMarker
                       key={`${item.source}-${item.id}`}
                       position={{ lat: item.lat, lng: item.lng }}
+                      clickable={true}
+                      zIndex={
+                        selectedMarker?.id === item.id
+                          ? 100
+                          : item.source === 'Verified Public Institution'
+                            ? 20
+                            : 10
+                      }
                       onClick={() => setSelectedMarker(item)}
                       title={item.name}
                     >
@@ -448,6 +537,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                       <div className="p-1 max-w-[240px] text-[#1E1A24] space-y-1">
                         <div className="text-[11px] font-semibold text-[#5B2A86]">
                           {selectedMarker.source}
+                          {selectedMarker.distanceKm > 0 ? ` · ${selectedMarker.distanceKm.toFixed(1)} km` : ''}
                         </div>
                         <div className="font-bold text-sm leading-snug">{selectedMarker.name}</div>
                         <div className="text-xs text-[#6B6475]">{selectedMarker.address}</div>

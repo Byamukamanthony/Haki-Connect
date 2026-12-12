@@ -21,6 +21,7 @@ import type {
   UserRole,
   VerificationStatus,
 } from '../types';
+import { downloadProtectedFile } from '../utils/download';
 
 interface AdminPageProps {
   onNavigate: (path: string) => void;
@@ -70,6 +71,8 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
   >('verification');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [downloadingCertId, setDownloadingCertId] = useState<string | null>(null);
   const [notesByProvider, setNotesByProvider] = useState<Record<string, string>>({});
 
   // Add institution form
@@ -83,12 +86,18 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
 
   const loadOverview = async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await fetch('/api/admin/overview');
       if (res.ok) {
         const json = (await res.json()) as AdminOverviewResponse;
         setData(json);
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(err.error || 'Could not load administration overview.');
       }
+    } catch {
+      setErrorMsg('Network error loading administration console.');
     } finally {
       setLoading(false);
     }
@@ -102,70 +111,126 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
     }
   }, [user?.role]);
 
+  const handleDownloadCert = async (prov: LegalProvider) => {
+    setErrorMsg('');
+    setDownloadingCertId(prov.id);
+    try {
+      await downloadProtectedFile(
+        `/api/providers/${encodeURIComponent(prov.id)}/certificate`,
+        prov.certificateOriginalName || 'practising-certificate.pdf'
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not download certificate.');
+    } finally {
+      setDownloadingCertId(null);
+    }
+  };
+
   const handleVerifyProvider = async (
     providerId: string,
     verificationStatus: VerificationStatus
   ) => {
     setFeedback('');
-    const res = await fetch(`/api/admin/providers/${encodeURIComponent(providerId)}/verify`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        verificationStatus,
-        note: notesByProvider[providerId] || undefined,
-      }),
-    });
-    if (res.ok) {
-      setFeedback(`Updated provider status to "${verificationStatus}".`);
-      await loadOverview();
+    setErrorMsg('');
+    try {
+      const res = await fetch(`/api/admin/providers/${encodeURIComponent(providerId)}/verify`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          verificationStatus,
+          note: notesByProvider[providerId] || undefined,
+        }),
+      });
+      if (res.ok) {
+        setFeedback(`Updated provider status to "${verificationStatus}".`);
+        await loadOverview();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(err.error || 'Could not update verification status.');
+      }
+    } catch {
+      setErrorMsg('Network error updating verification status.');
     }
   };
 
   const handleRoleUpdate = async (userId: string, role: UserRole) => {
-    const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role }),
-    });
-    if (res.ok) {
-      setFeedback(`Updated user role to "${role}".`);
-      await loadOverview();
+    setFeedback('');
+    setErrorMsg('');
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role }),
+      });
+      if (res.ok) {
+        setFeedback(`Updated user role to "${role}".`);
+        await loadOverview();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(err.error || 'Could not update user role.');
+      }
+    } catch {
+      setErrorMsg('Network error updating user role.');
     }
   };
 
   const handleAddInstitution = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/admin/institutions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: instName,
-        category: instCat,
-        district: instDistrict,
-        address: instAddress,
-        lat: Number(instLat),
-        lng: Number(instLng),
-        phone: instPhone,
-      }),
-    });
-    if (res.ok) {
-      setInstName('');
-      setInstAddress('');
-      setInstPhone('');
-      setFeedback('Added verified public institution.');
-      await loadOverview();
+    setFeedback('');
+    setErrorMsg('');
+    const lat = Number(instLat);
+    const lng = Number(instLng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      setErrorMsg('Please enter valid numeric latitude and longitude coordinates.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/admin/institutions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: instName,
+          category: instCat,
+          district: instDistrict,
+          address: instAddress,
+          lat,
+          lng,
+          phone: instPhone,
+        }),
+      });
+      if (res.ok) {
+        setInstName('');
+        setInstAddress('');
+        setInstPhone('');
+        setFeedback('Added verified public institution.');
+        await loadOverview();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(err.error || 'Could not add public institution.');
+      }
+    } catch {
+      setErrorMsg('Network error adding public institution.');
     }
   };
 
   const handleResolveReport = async (id: string, status: ErrorReportItem['status']) => {
-    const res = await fetch(`/api/admin/error-reports/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    if (res.ok) {
-      setFeedback(`Error report ${id} marked as ${status}.`);
-      await loadOverview();
+    setFeedback('');
+    setErrorMsg('');
+    try {
+      const res = await fetch(`/api/admin/error-reports/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) {
+        setFeedback(`Error report ${id} marked as ${status}.`);
+        await loadOverview();
+      } else {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(err.error || 'Could not update error report.');
+      }
+    } catch {
+      setErrorMsg('Network error updating error report.');
     }
   };
 
@@ -196,9 +261,22 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
             Return Home
           </button>
         </section>
-      ) : loading || !data ? (
+      ) : loading ? (
         <div className="rounded-2xl bg-white border border-[#E4D9F2] p-6 text-sm text-[#6B6475]">
           Loading administration metrics...
+        </div>
+      ) : !data ? (
+        <div className="rounded-2xl bg-white border border-[#8A1F11]/30 p-6 space-y-3">
+          <div className="text-xs font-semibold text-[#8A1F11]">
+            {errorMsg || 'Unable to load administration console.'}
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadOverview()}
+            className="rounded-full bg-[#5B2A86] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       ) : (
         <div className="space-y-5">
@@ -206,6 +284,12 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
             <div className="rounded-2xl bg-[#E8F5EE] border border-[#2E7D4F]/30 text-[#2E7D4F] p-3.5 text-xs font-semibold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4" />
               {feedback}
+            </div>
+          )}
+          {errorMsg && (
+            <div className="rounded-2xl bg-[#FDF1EF] border border-[#8A1F11]/30 text-[#8A1F11] p-3.5 text-xs font-semibold flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4" />
+              {errorMsg}
             </div>
           )}
 
@@ -281,15 +365,17 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
 
                   {p.hasPrivateCertificate && (
                     <div>
-                      <a
-                        href={`/api/providers/${encodeURIComponent(p.id)}/certificate`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EEF9] text-[#5B2A86] px-3.5 py-1.5 text-xs font-bold hover:bg-[#E4D9F2]"
+                      <button
+                        type="button"
+                        disabled={downloadingCertId === p.id}
+                        onClick={() => void handleDownloadCert(p)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EEF9] text-[#5B2A86] px-3.5 py-1.5 text-xs font-bold hover:bg-[#E4D9F2] cursor-pointer disabled:opacity-60"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        Inspect Private Certificate ({p.certificateOriginalName})
-                      </a>
+                        {downloadingCertId === p.id
+                          ? 'Downloading...'
+                          : `Inspect Private Certificate (${p.certificateOriginalName})`}
+                      </button>
                     </div>
                   )}
 
@@ -436,6 +522,24 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
                   Add Institution
                 </button>
               </form>
+              <div className="pt-2 space-y-2">
+                <div className="text-xs font-bold text-[#6B6475]">
+                  Registered Public Institutions ({data.institutions.length})
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-72 overflow-y-auto">
+                  {data.institutions.map((inst) => (
+                    <div
+                      key={inst.id}
+                      className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-3 text-xs"
+                    >
+                      <div className="font-bold text-[#1E1A24]">{inst.name}</div>
+                      <div className="text-[#6B6475]">
+                        {inst.category.replace(/_/g, ' ')} · {inst.district} · {inst.address}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </section>
           )}
 

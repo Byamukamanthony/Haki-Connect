@@ -388,11 +388,16 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     const recognizer = recognizerRef.current;
     if (!recognizer) return;
     setError('');
-    if (listening) {
-      recognizer.stop();
-    } else {
-      recognizer.lang = VOICE_CODES[askLang] || 'en-UG';
-      recognizer.start();
+    try {
+      if (listening) {
+        recognizer.stop();
+      } else {
+        recognizer.lang = VOICE_CODES[askLang] || 'en-UG';
+        recognizer.start();
+      }
+    } catch {
+      setListening(false);
+      setError('Could not access microphone. Please check browser permissions or type your question.');
     }
   };
 
@@ -401,87 +406,140 @@ export default function AskPage({ onNavigate }: AskPageProps) {
       setError('Please sign in to save legal guidance to your personal dashboard.');
       return;
     }
+    setError('');
     const prevPrompt = idx > 0 && messages[idx - 1].role === 'user' ? messages[idx - 1].text : 'Legal Guidance';
-    const res = await fetch('/api/saved/guidance', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: prevPrompt.slice(0, 120),
-        topicKey: showArrestGuideCard ? 'arrest_and_bail' : 'general_legal',
-        summary: msg.text,
-        language: askLang,
-      }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch('/api/saved/guidance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: prevPrompt.slice(0, 120),
+          topicKey: showArrestGuideCard ? 'arrest_and_bail' : 'general_legal',
+          summary: msg.text,
+          language: askLang,
+        }),
+      });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(errData.error || 'Could not save legal guidance right now.');
+        return;
+      }
       const data = (await res.json()) as { item: SavedGuidanceItem };
       setSavedId(msg.id);
       await syncGuidanceToFirestore(data.item).catch(() => {});
       setTimeout(() => setSavedId((curr) => (curr === msg.id ? null : curr)), 2500);
+    } catch {
+      setError('Network error saving legal guidance.');
     }
   };
 
   const copyAnswer = async (msg: ChatMessage) => {
+    setError('');
     try {
-      await navigator.clipboard.writeText(msg.text);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(msg.text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = msg.text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
       setCopiedId(msg.id);
       setTimeout(() => setCopiedId((curr) => (curr === msg.id ? null : curr)), 1500);
     } catch {
-      // ignore
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = msg.text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        if (ok) {
+          setCopiedId(msg.id);
+          setTimeout(() => setCopiedId((curr) => (curr === msg.id ? null : curr)), 1500);
+          return;
+        }
+      } catch {
+        // ignore
+      }
+      setError('Clipboard copy is blocked in this browser. Select the text to copy manually.');
     }
   };
 
   const speakAnswer = (msg: ChatMessage) => {
-    if (!window.speechSynthesis) return;
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.cancel();
-      if (speakingId === msg.id) {
-        setSpeakingId(null);
-        return;
-      }
+    setError('');
+    if (!window.speechSynthesis) {
+      setError('Read-aloud speech is not supported in this browser.');
+      return;
     }
-    const speech = new SpeechSynthesisUtterance(msg.text);
-    speech.lang = VOICE_CODES[askLang] || 'en-UG';
-    speech.onend = () => setSpeakingId(null);
-    speech.onerror = () => setSpeakingId(null);
-    setSpeakingId(msg.id);
-    window.speechSynthesis.speak(speech);
+    try {
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        if (speakingId === msg.id) {
+          setSpeakingId(null);
+          return;
+        }
+      }
+      const speech = new SpeechSynthesisUtterance(msg.text);
+      speech.lang = VOICE_CODES[askLang] || 'en-UG';
+      speech.onend = () => setSpeakingId(null);
+      speech.onerror = () => setSpeakingId(null);
+      setSpeakingId(msg.id);
+      window.speechSynthesis.speak(speech);
+    } catch {
+      setSpeakingId(null);
+      setError('Could not start voice playback in this browser.');
+    }
   };
 
   const saveAsPdf = (msgIndex: number) => {
     const botMsg = messages[msgIndex];
     if (!botMsg) return;
-    const questionText =
-      msgIndex > 0 && messages[msgIndex - 1].role === 'user' ? messages[msgIndex - 1].text : '';
-    const cleanedParagraphs = botMsg.text
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const answerHtml = cleanedParagraphs
-      .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
-      .join('');
-    const today = new Date().toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
+    setError('');
+    try {
+      const questionText =
+        msgIndex > 0 && messages[msgIndex - 1].role === 'user' ? messages[msgIndex - 1].text : '';
+      const cleanedParagraphs = botMsg.text
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      const answerHtml = cleanedParagraphs
+        .map((p) => `<p>${escapeHtml(p).replace(/\n/g, '<br>')}</p>`)
+        .join('');
+      const today = new Date().toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      });
 
-    const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>HakiConnect - Legal Guidance</title><style>body{font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1A24;margin:40px;line-height:1.55;font-size:12pt;}.top{border-bottom:3px solid #5B2A86;padding-bottom:10px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:flex-end;}.brand{color:#5B2A86;font-size:24pt;font-weight:bold;margin:0;}.question{background:#F3EEF9;border-radius:8px;padding:12px;}.foot{margin-top:30px;border-top:1px solid #E4D9F2;padding-top:10px;font-size:10pt;color:#4A4453;}</style></head><body><div class="top"><div><p class="brand">HakiConnect</p><p>Justice closer to home</p></div><div>${escapeHtml(today)}</div></div>${questionText ? `<h2>Question</h2><div class="question">${escapeHtml(questionText)}</div>` : ''}<h2>Ugandan Legal Guidance (${escapeHtml(askLang)})</h2>${answerHtml}<div class="foot">General legal information grounded in Ugandan law — not formal legal advice from an advocate.</div></body></html>`;
+      const docHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>HakiConnect - Legal Guidance</title><style>body{font-family:'Plus Jakarta Sans',Arial,sans-serif;color:#1E1A24;margin:40px;line-height:1.55;font-size:12pt;}.top{border-bottom:3px solid #5B2A86;padding-bottom:10px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:flex-end;}.brand{color:#5B2A86;font-size:24pt;font-weight:bold;margin:0;}.question{background:#F3EEF9;border-radius:8px;padding:12px;}.foot{margin-top:30px;border-top:1px solid #E4D9F2;padding-top:10px;font-size:10pt;color:#4A4453;}</style></head><body><div class="top"><div><p class="brand">HakiConnect</p><p>Justice closer to home</p></div><div>${escapeHtml(today)}</div></div>${questionText ? `<h2>Question</h2><div class="question">${escapeHtml(questionText)}</div>` : ''}<h2>Ugandan Legal Guidance (${escapeHtml(askLang)})</h2>${answerHtml}<div class="foot">General legal information grounded in Ugandan law — not formal legal advice from an advocate.</div></body></html>`;
 
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.srcdoc = docHtml;
-    document.body.appendChild(iframe);
-    iframe.onload = () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        setTimeout(() => iframe.remove(), 1500);
-      }
-    };
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.srcdoc = docHtml;
+      document.body.appendChild(iframe);
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          setError('Unable to open browser print dialog.');
+        } finally {
+          setTimeout(() => iframe.remove(), 1500);
+        }
+      };
+    } catch {
+      setError('Could not prepare printable PDF view.');
+    }
   };
 
   const starterSituations = showAllPrompts ? t.situations : t.situations.slice(0, 4);
@@ -657,20 +715,35 @@ export default function AskPage({ onNavigate }: AskPageProps) {
 
                   {msg.citations && msg.citations.length > 0 && (
                     <div className="pt-3 border-t border-[#E4D9F2]/70 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#6B6475]">
-                      {msg.citations.map((cit, cIdx) => (
-                        <a
-                          key={cIdx}
-                          href={cit.pdfUrl || cit.officialUrl || '/laws/'}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 font-semibold text-[#5B2A86] hover:underline"
-                        >
-                          <FileText className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {cit.title} · {cit.section}
-                          </span>
-                        </a>
-                      ))}
+                      {msg.citations.map((cit, cIdx) => {
+                        const target = cit.pdfUrl || cit.officialUrl;
+                        return target ? (
+                          <a
+                            key={cIdx}
+                            href={target}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 font-semibold text-[#5B2A86] hover:underline"
+                          >
+                            <FileText className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {cit.title} · {cit.section}
+                            </span>
+                          </a>
+                        ) : (
+                          <button
+                            key={cIdx}
+                            type="button"
+                            onClick={() => onNavigate('/laws/')}
+                            className="inline-flex items-center gap-1.5 font-semibold text-[#5B2A86] hover:underline cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {cit.title} · {cit.section}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
 

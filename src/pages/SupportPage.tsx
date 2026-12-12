@@ -91,10 +91,20 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
   };
 
   const handleDelete = async (id: string) => {
-    await fetch(`/api/assessments/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    setHistory((prev) => prev.filter((a) => a.id !== id));
-    if (result?.id === id) setResult(null);
-    await deleteAssessmentFromFirestore(id).catch(() => {});
+    setError('');
+    try {
+      const res = await fetch(`/api/assessments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(data.error || 'Could not delete assessment.');
+        return;
+      }
+      setHistory((prev) => prev.filter((a) => a.id !== id));
+      if (result?.id === id) setResult(null);
+      await deleteAssessmentFromFirestore(id).catch(() => {});
+    } catch {
+      setError('Network error deleting assessment.');
+    }
   };
 
   const toggleField = (key: keyof FamilyAssessmentInput) => {
@@ -162,9 +172,15 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
                   min={0}
                   max={30}
                   value={form.dependentChildren}
-                  onChange={(e) =>
-                    setForm({ ...form, dependentChildren: Math.max(0, Number(e.target.value)) })
-                  }
+                  onChange={(e) => {
+                    const parsed = Number(e.target.value);
+                    setForm({
+                      ...form,
+                      dependentChildren: Number.isFinite(parsed)
+                        ? Math.max(0, Math.min(30, parsed))
+                        : 0,
+                    });
+                  }}
                   className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
                 />
               </div>
