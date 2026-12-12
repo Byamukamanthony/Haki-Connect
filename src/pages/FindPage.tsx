@@ -457,11 +457,11 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
 
   const handleUseMyLocation = () => {
     if (!navigator.geolocation) {
-      setLocationNotice('Geolocation is not supported in this browser. Pick a district instead.');
+      setLocationNotice('Location unavailable. Choose a district.');
       return;
     }
     hasInteractedRef.current = true;
-    setLocationNotice('Detecting your current coordinates...');
+    setLocationNotice('Finding you…');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(5));
@@ -472,11 +472,11 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         setDistrictFilter('All');
         setSelectedMarker(null);
         setSelectedAnchor(null);
-        setLocationNotice(`Showing justice offices near your GPS location (${lat}, ${lng}).`);
+        setLocationNotice(`Showing nearby offices (${lat}, ${lng}).`);
         void fetchNearby(lat, lng, category, queryText);
       },
       () => {
-        setLocationNotice('Location permission was declined. Use the District selector below.');
+        setLocationNotice('Location blocked. Choose a district.');
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
@@ -490,12 +490,12 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
     if (d !== 'All' && UGANDA_DISTRICT_COORDS[d]) {
       const target = UGANDA_DISTRICT_COORDS[d];
       setCamera({ center: target, zoom: 13 });
-      setLocationNotice(`Centered on ${d} District.`);
+      setLocationNotice(`${d} selected.`);
       void fetchNearby(target.lat, target.lng, category, queryText, d);
     } else if (d === 'All') {
       const kampala = UGANDA_DISTRICT_COORDS.Kampala;
       setCamera({ center: kampala, zoom: 12 });
-      setLocationNotice('Showing verified offices across Uganda.');
+      setLocationNotice('Showing offices across Uganda.');
       void fetchNearby(kampala.lat, kampala.lng, category, queryText);
     }
   };
@@ -639,17 +639,17 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               className="rounded-xl bg-[#1E1A24] hover:bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-              Search Area
+              Search
             </button>
           </form>
 
           {/* Segmented Category Tabs */}
           <div className="flex flex-wrap gap-1.5">
             {[
-              { id: 'all', label: 'All Services' },
-              { id: 'police_station', label: 'Police Stations' },
+              { id: 'all', label: 'All' },
+              { id: 'police_station', label: 'Police' },
               { id: 'court', label: 'Courts' },
-              { id: 'community_office', label: 'LC & PSWO Offices' },
+              { id: 'community_office', label: 'LC / PSWO' },
               { id: 'legal_aid', label: 'Legal Aid Clinics' },
             ].map((tab) => (
               <button
@@ -706,7 +706,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               </button>
             </div>
 
-            {/* Floating "Search this area" button */}
+            {/* Floating "Search here" button */}
             {pannedFarFromSearch && (
               <button
                 type="button"
@@ -718,7 +718,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                 className="absolute top-3 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-md hover:bg-[#F3EEF9] text-[#5B2A86] border border-[#E4D9F2] shadow-lg px-4 py-2 text-xs font-bold cursor-pointer transition-colors"
               >
                 {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MapPin className="w-3.5 h-3.5" />}
-                Search this area
+                Search here
               </button>
             )}
 
@@ -730,7 +730,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#1E1A24]" />
-                Google Places ({googlePlaces.length})
+                Nearby ({googlePlaces.length})
               </span>
               {userLocation && (
                 <span className="inline-flex items-center gap-1.5">
@@ -852,11 +852,11 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
           <div className="flex sm:hidden flex-wrap items-center gap-4 text-xs text-[#6B6475]">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#5B2A86]" />
-              Verified Ugandan Office
+              Verified office
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-[#1E1A24]" />
-              Google Maps Live Place
+              Nearby place
             </span>
           </div>
         </section>
@@ -867,10 +867,10 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             <div>
               <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#5B2A86]" />
-                Ask Map Guide (Powered by Google Maps Data)
+                Map Guide
               </h2>
               <p className="text-xs text-[#6B6475]">
-                Ask where to go right now for police bond, magistrate bail, LC1 letters, or free legal aid in this area.
+                Find police bond, bail, LC or legal aid nearby.
               </p>
             </div>
           </div>
@@ -893,7 +893,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               ) : (
                 <MapPin className="w-3.5 h-3.5" />
               )}
-              Ask Map Guide
+              Ask
             </button>
           </form>
 
@@ -942,7 +942,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#5B2A86]" />
-                Verified Public Institutions
+                Verified offices
               </h2>
               <span className="text-xs font-semibold text-[#5B2A86] tabular-nums">
                 {verifiedMatches.length} nearby
@@ -979,7 +979,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="text-[11px] font-semibold text-[#2E7D4F]">
-                        Verified Institution · {inst.type}
+                        Verified · {inst.type}
                       </div>
                       <div className="font-bold text-sm text-[#1E1A24] mt-0.5">{inst.name}</div>
                     </div>
@@ -1014,15 +1014,15 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
             </div>
           </section>
 
-          {/* Google Maps Places Results */}
+          {/* Nearby places */}
           <section className="rounded-2xl bg-white border border-[#E4D9F2]/80 p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-[#1E1A24]" />
-                Google Maps Places Results
+                Nearby places
               </h2>
               <span className="text-xs font-semibold text-[#6B6475] tabular-nums">
-                {googlePlaces.length} live results
+                {googlePlaces.length} places
               </span>
             </div>
 
@@ -1030,7 +1030,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
               <div className="rounded-xl border border-dashed border-[#E4D9F2] p-6 text-center text-xs text-[#6B6475] space-y-2">
                 <Gavel className="w-6 h-6 mx-auto text-[#5B2A86]" />
                 <p>
-                  Live Google Places results appear here when searching an area or panning the map.
+                  Search or move the map to find places.
                 </p>
               </div>
             ) : (
@@ -1049,7 +1049,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="text-[11px] font-semibold text-[#6B6475]">
-                          Google Maps · {p.type}
+                          Nearby · {p.type}
                         </div>
                         <div className="font-bold text-sm text-[#1E1A24] mt-0.5">{p.name}</div>
                       </div>
