@@ -120,9 +120,9 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
       primaryCtaLabel="Find Legal Aid"
       primaryCtaPath="/directory/"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-4 items-start">
         {/* Step 4: Confidential Needs Assessment Form */}
-        <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
+        <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-4">
           <div>
             <h2 className="font-display text-lg font-bold text-[#1E1A24] flex items-center gap-2">
               <HeartHandshake className="w-5 h-5 text-[#5B2A86]" />
@@ -268,7 +268,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
 
         {/* Step 5: Dynamic Matched Support Pathways */}
         <section className="space-y-4">
-          <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
+          <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-[#5B2A86]">
                 Identified Support Pathways
@@ -342,7 +342,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
           </div>
 
           {user && history.length > 0 && (
-            <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
+            <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-3">
               <h3 className="font-display font-bold text-sm text-[#1E1A24]">
                 Saved Assessments ({history.length})
               </h3>
