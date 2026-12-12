@@ -117,6 +117,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationBundle> = {
     policeBondTitle: 'Police Bond (At Police Station)',
     courtBailTitle: 'Court Bail (Before a Magistrate or Judge)',
     directoryTitle: 'Legal Directory',
+    directorySub: '',
         searchPlaceholder: 'Search lawyers or legal issues...',
     filterDistrict: 'All Districts',
     filterSpecialty: 'All Specialties',
