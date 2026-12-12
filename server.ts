@@ -530,10 +530,10 @@ function buildUgandanLegalSystemPrompt(language: string, question: string): stri
   const caseSummary = selectedCases.length
     ? selectedCases.map((item) =>
         `- ${item.title} (${item.citation}; ${item.court}; ${item.date}; ${item.authority}): Principle: ${item.principle} How to use: ${item.howToUse} Limits: ${item.limits} Source: ${item.url}`
-      ).join('\\n')
+      ).join('\n')
     : 'No sufficiently matched case-law entry in the curated library. Do not invent or guess a judgment; answer from verified legislation and say when no case has been matched.';
 
-  return `${basePrompt}\\n\\nRELEVANT UGANDAN LEGAL RESEARCH REFERENCES (check current source text before relying on a proposition):\\n${corpusSummary}\\n\\nMATCHED UGANDAN CASE LAW (use only when genuinely relevant; accurately state court, date, citation, holding and limits; distinguish binding from persuasive authority; do not imply that similar facts guarantee the same outcome):\\n${caseSummary}`;
+  return `${basePrompt}\n\nRELEVANT UGANDAN LEGAL RESEARCH REFERENCES (check current source text before relying on a proposition):\n${corpusSummary}\n\nMATCHED UGANDAN CASE LAW (use only when genuinely relevant; accurately state court, date, citation, holding and limits; distinguish binding from persuasive authority; do not imply that similar facts guarantee the same outcome):\n${caseSummary}`;
 }
 function linkGuestCasesToUser(db: Database, guestToken: string | undefined, userId: string): boolean {
   if (!guestToken) return false;
