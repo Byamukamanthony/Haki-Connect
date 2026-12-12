@@ -208,14 +208,14 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1A24]">
                 {t.directoryTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-[#6B6475] mt-1">{t.directorySub}</p>
+              
             </div>
             <button
               type="button"
               onClick={() => onNavigate('/portal/')}
               className="rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer"
             >
-              Register Firm / Advocate
+              Register
             </button>
           </div>
 
@@ -293,7 +293,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                 />
                 {t.filterVerifiedOnly}
               </label>
-              <span className="ml-auto">{providers.length} available</span>
+              <span className="ml-auto">{providers.length} found</span>
             </div>
           </div>
         </section>
@@ -307,12 +307,12 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
         {/* Clean Uncluttered Directory Cards */}
         {loading ? (
           <div className="rounded-2xl bg-white p-8 text-center text-sm text-[#6B6475]">
-            Loading providers...
+            Loading...
           </div>
         ) : providers.length === 0 ? (
           <div className="rounded-2xl bg-white p-8 text-center space-y-2">
             <p className="text-sm font-semibold text-[#1E1A24]">
-              No providers matched those filters yet.
+              No matches found.
             </p>
             <p className="text-xs text-[#6B6475]">
               Call LASPNET toll-free on{' '}
@@ -328,9 +328,9 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               const saved = savedIds.has(p.id);
               const typeText =
                 p.providerType === 'legal_aid_org'
-                  ? 'Legal Aid Organization'
+                  ? 'Legal aid'
                   : p.providerType === 'law_firm'
-                    ? 'Law Firm'
+                    ? 'Firm'
                     : 'Advocate';
               return (
                 <article
@@ -342,7 +342,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                       <div>
                         <div className="text-xs text-[#6B6475]">
                           {typeText}
-                          {p.offersLegalAid ? ' · Free Legal Aid' : ''}
+                          {p.offersLegalAid ? ' · Legal aid' : ''}
                         </div>
                         <h3 className="mt-0.5 font-display font-bold text-base sm:text-lg text-[#1E1A24]">
                           {p.name}
