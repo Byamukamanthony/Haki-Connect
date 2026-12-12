@@ -200,7 +200,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
 
             <div>
               <label className="block text-xs font-bold mb-1.5">
-                Current Household Needs (tick all that apply)
+                Household needs
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 {[
@@ -239,13 +239,13 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
 
             <div>
               <label className="block text-xs font-bold mb-1">
-                Additional Context (Optional — kept private)
+                Extra details (optional)
               </label>
               <textarea
                 rows={2}
                 value={form.optionalNotes}
                 onChange={(e) => setForm({ ...form, optionalNotes: e.target.value })}
-                placeholder="Share any specific details only if helpful for matching support..."
+                placeholder="Add details (optional)..."
                 className="w-full rounded-xl border border-[#E4D9F2] px-3 py-2 text-sm"
               />
             </div>
@@ -282,7 +282,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
 
             {!result ? (
               <p className="text-xs text-[#6B6475]">
-                Complete the assessment on the left to dynamically match Ugandan child welfare, LC/community, economic, and legal aid pathways for your household.
+                Complete the assessment to find local support.
               </p>
             ) : (
               <div className="space-y-3">
