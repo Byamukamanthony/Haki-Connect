@@ -1,15 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { AppProvider } from './context/AppContext';
-import AccountPage from './pages/AccountPage';
-import AdminPage from './pages/AdminPage';
-import AskPage from './pages/AskPage';
-import DirectoryPage from './pages/DirectoryPage';
-import FindPage from './pages/FindPage';
-import HomePage from './pages/HomePage';
-import LawsPage from './pages/LawsPage';
-import PortalPage from './pages/PortalPage';
-import ReportPage from './pages/ReportPage';
-import SupportPage from './pages/SupportPage';
+const AccountPage = lazy(() => import('./pages/AccountPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const AskPage = lazy(() => import('./pages/AskPage'));
+const DirectoryPage = lazy(() => import('./pages/DirectoryPage'));
+const FindPage = lazy(() => import('./pages/FindPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const LawsPage = lazy(() => import('./pages/LawsPage'));
+const PortalPage = lazy(() => import('./pages/PortalPage'));
+const ReportPage = lazy(() => import('./pages/ReportPage'));
+const SupportPage = lazy(() => import('./pages/SupportPage'));
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -137,7 +137,15 @@ export default function App() {
             </span>
           </div>
         )}
-        <RouterView quotaExceeded={quotaExceeded} />
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-[#F3EEF9] text-[#5B2A86] text-sm font-semibold">
+              Loading HakiConnect…
+            </div>
+          }
+        >
+          <RouterView quotaExceeded={quotaExceeded} />
+        </Suspense>
       </AppProvider>
     </ErrorBoundary>
   );
