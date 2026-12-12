@@ -132,7 +132,6 @@ function PlaceMarkerIcon({
   selected: boolean;
   hovered: boolean;
 }) {
-  const isVerified = item.source === 'Verified Public Institution';
   const typeLower = item.type.toLowerCase();
   const Icon = typeLower.includes('police')
     ? Shield
@@ -725,7 +724,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
                 Verified ({verifiedMatches.length})
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#1E1A24]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#76509B]" />
                 Nearby ({googlePlaces.length})
               </span>
               {userLocation && (
