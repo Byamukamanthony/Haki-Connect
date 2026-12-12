@@ -8,8 +8,8 @@
 :root {
   --haki-purple: #5B2A86;
   --haki-purple-dark: #451E68;
-  --haki-lilac: #F3EEF9;
-  --haki-border: #E4D9F2;
+  --haki-lilac: #F8F8F6;
+  --haki-border: #E8E7E3;
   --haki-ink: #1E1A24;
   --haki-muted: #6B6475;
   --haki-white: #FFFFFF;
@@ -33,7 +33,7 @@ body {
   overscroll-behavior: none;
   touch-action: pan-x pan-y;
   color: var(--haki-ink);
-  background: var(--haki-lilac);
+  background: #F8F8F6;
   font-family: 'Plus Jakarta Sans', 'Jakarta Pro Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -65,9 +65,27 @@ h1, h2, h3, .font-display {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D6C7EA;
+  background: #D8D5DE;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #5B2A86;
+  background: #6B4A8E;
+}
+
+
+/* HakiConnect calm interface system: neutral canvas, intentional purple accents. */
+:root {
+  --haki-purple: #68458A;
+  --haki-purple-dark: #50336F;
+  --haki-lilac: #F7F4F9;
+  --haki-border: #E8E7E3;
+  --haki-ink: #25242A;
+  --haki-muted: #74717A;
+}
+body { background: #F8F8F6; color: #25242A; }
+::selection { background: #E9E0F0; color: #34233F; }
+:focus-visible { outline: 2px solid #8062A0; outline-offset: 2px; }
+/* Soften repeated panels and remove the heavy card-stack appearance. */
+main article, main section > .rounded-2xl, main section > .rounded-3xl {
+  scroll-margin-top: 5rem;
 }
