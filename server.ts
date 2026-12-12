@@ -18,6 +18,7 @@ import {
   VERIFIED_INSTITUTIONS,
   evaluateFamilyPathways,
 } from './src/data/legalCorpus.ts';
+import { getRelevantUgandanCases, UGANDA_CASE_LAW } from './src/data/caseLaw.ts';
 import type {
   AppLanguage,
   AuditLogEntry,
@@ -525,7 +526,14 @@ function buildUgandanLegalSystemPrompt(language: string, question: string): stri
   const corpusSummary = selected.map((topic) =>
     `- ${topic.title} (${topic.actCitation}): ${topic.keyProvisions.slice(0, 5).map((item) => `${item.section}: ${item.plainEnglish}`).join(' | ')}`
   ).join('\n');
-  return `${basePrompt}\n\nRELEVANT UGANDAN LEGAL RESEARCH REFERENCES (check current source text before relying on a proposition):\n${corpusSummary}`;
+  const selectedCases = getRelevantUgandanCases(question, 3);
+  const caseSummary = selectedCases.length
+    ? selectedCases.map((item) =>
+        `- ${item.title} (${item.citation}; ${item.court}; ${item.date}; ${item.authority}): Principle: ${item.principle} How to use: ${item.howToUse} Limits: ${item.limits} Source: ${item.url}`
+      ).join('\\n')
+    : 'No sufficiently matched case-law entry in the curated library. Do not invent or guess a judgment; answer from verified legislation and say when no case has been matched.';
+
+  return `${basePrompt}\\n\\nRELEVANT UGANDAN LEGAL RESEARCH REFERENCES (check current source text before relying on a proposition):\\n${corpusSummary}\\n\\nMATCHED UGANDAN CASE LAW (use only when genuinely relevant; accurately state court, date, citation, holding and limits; distinguish binding from persuasive authority; do not imply that similar facts guarantee the same outcome):\\n${caseSummary}`;
 }
 function linkGuestCasesToUser(db: Database, guestToken: string | undefined, userId: string): boolean {
   if (!guestToken) return false;
@@ -1294,6 +1302,17 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     });
   });
 
+  app.get('/api/case-law', (req, res) => {
+    const q = sanitizeText(req.query?.q, 160).toLowerCase();
+    const category = sanitizeText(req.query?.category, 80);
+    const cases = UGANDA_CASE_LAW.filter((item) => {
+      const matchesCategory = !category || category === 'all' || item.category === category;
+      const searchable = [item.title, item.citation, item.court, item.category, item.principle, item.tags.join(' ')].join(' ').toLowerCase();
+      return matchesCategory && (!q || searchable.includes(q));
+    });
+    res.json({ cases, categories: [...new Set(UGANDA_CASE_LAW.map((item) => item.category))] });
+  });
+
   // ==================== CONVERSATIONAL AI ASSISTANT ====================
   const handleAskUpload: express.RequestHandler = (req, res, next) => {
     upload.single('document')(req, res, (err) => {
@@ -1447,12 +1466,18 @@ export async function createApp(options: { serverless?: boolean } = {}) {
             !['penal-criminal-procedure', 'children-trafficking-privacy'].includes(topic.id)
           )
         : [];
-      const citations: Array<{ title: string; section: string; officialUrl?: string }> =
-        citationTopics.map((topic) => ({
+      const citations: Array<{ title: string; section: string; officialUrl?: string }> = [
+        ...citationTopics.map((topic) => ({
           title: topic.shortTitle || topic.title,
           section: topic.keyProvisions.slice(0, 4).map((item) => item.section).join('; ') || 'Relevant provisions',
           ...(topic.officialUrl ? { officialUrl: topic.officialUrl } : {}),
-        }));
+        })),
+        ...getRelevantUgandanCases(question, 3).map((item) => ({
+          title: item.title,
+          section: `${item.citation} · ${item.court} · ${item.date} · ${item.authority} precedent`,
+          officialUrl: item.url,
+        })),
+      ];
 
       if (user) {
         const db = readDb();
