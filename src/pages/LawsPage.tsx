@@ -147,7 +147,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#E4D9F2] text-[#1E1A24] px-3.5 py-2 text-xs font-semibold hover:border-[#5B2A86]"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  ULII Source
+                  Official legal source
                 </a>
               </div>
             </div>
