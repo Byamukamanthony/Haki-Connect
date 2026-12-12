@@ -49,8 +49,8 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
       primaryCtaLabel={t.ctaAsk}
       primaryCtaPath="/ask/"
     >
-      <div className="space-y-5">
-        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="space-y-4">
+        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="font-display text-lg font-bold text-[#1E1A24]">{t.lawsTitle}</h2>
             <p className="text-xs sm:text-sm text-[#6B6475] mt-0.5">{t.lawsSub}</p>
@@ -85,7 +85,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
 
         {showCaseLaw && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-[#E4D9F2] bg-white p-5 space-y-3">
+            <div className="rounded-2xl border border-[#E4D9F2] bg-white p-4 space-y-3">
               <div>
                 <h3 className="font-display text-lg font-bold text-[#1E1A24]">Ugandan Case Law Library</h3>
                 <p className="text-xs text-[#6B6475] mt-1">Curated judgments linked to common legal questions. Supreme Court and Constitutional Court decisions are marked as binding. High Court authority may bind subordinate courts while carrying persuasive weight between courts of equal status; always check the applicable court hierarchy.</p>
@@ -142,7 +142,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
           </section>
         )}
 
-        {!showCaseLaw && <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
+        {!showCaseLaw && <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-4 items-start">
           {/* Left Statute Selector */}
           <div className="space-y-2.5">
             {filtered.map((topic) => {
@@ -183,7 +183,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
           </div>
 
           {/* Right Detailed Act Breakdown & PDF Viewer */}
-          <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 sm:p-6 space-y-5">
+          <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 sm:p-4 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4D9F2]">
               <div>
                 <div className="flex items-center gap-2 text-xs font-bold text-[#2E7D4F]">
