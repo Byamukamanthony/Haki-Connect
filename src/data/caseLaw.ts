@@ -18,7 +18,7 @@ export interface UgandanCaseLaw {
   howToUse: string;
   limits: string;
   url: string;
-  authority: 'Binding' | 'Persuasive';
+  authority: 'Binding' | 'Persuasive' | 'High Court authority';
 }
 
 export const UGANDA_CASE_LAW: UgandanCaseLaw[] = [
@@ -121,6 +121,20 @@ export const UGANDA_CASE_LAW: UgandanCaseLaw[] = [
     authority: 'Binding',
   },
   {
+    id: 'fhri-attorney-general-2025',
+    title: 'Foundation for Human Rights Initiative and Others v Attorney General of Uganda',
+    citation: '[2025] UGCC 10',
+    court: 'Constitutional Court of Uganda',
+    date: '11 August 2025',
+    category: 'Human rights',
+    tags: ['human rights', 'sentencing', 'remission', 'separation of powers', 'cruel punishment', 'Article 24', 'Article 126'],
+    principle: 'The Constitutional Court held that directing sentences to be served without remission intrudes on the constitutional allocation of judicial power; it did not hold that every lengthy fixed-term sentence is automatically unconstitutional.',
+    howToUse: 'Use when a user asks about a sentence expressly imposed without remission, judicial power over sentencing, or constitutional challenges to punishment. Check the exact sentence, statutory provision, sentencing order, and current remission law.',
+    limits: 'Do not tell a prisoner that a sentence above 30 years is automatically unconstitutional. The Court rejected a categorical rule that all lengthy fixed-term sentences are unconstitutional.',
+    url: 'https://ulii.org/en/akn/ug/judgment/ugcc/2025/10/eng@2025-08-11',
+    authority: 'Binding',
+  },
+  {
     id: 'tibenderana-reem-2015',
     title: 'Tibenderana v Reem Al-Torki',
     citation: '[2015] UGHCFD 41',
@@ -132,7 +146,7 @@ export const UGANDA_CASE_LAW: UgandanCaseLaw[] = [
     howToUse: 'Use as a persuasive example when explaining how a family court may approach child welfare and custody in divorce proceedings. Focus on the child’s needs, care history, safety, schooling, and each parent’s circumstances.',
     limits: 'A High Court Family Division decision is not a Supreme Court precedent. Custody is fact-specific and current Children Act provisions and later appellate decisions take priority.',
     url: 'https://ulii.org/en/akn/ug/judgment/ughcfd/2015/41/eng@2015-03-03',
-    authority: 'Persuasive',
+    authority: 'High Court authority',
   },
 ];
 
