@@ -214,7 +214,6 @@ export default function AskPage({ onNavigate }: AskPageProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  const endRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognizerRef = useRef<any>(null);
 
@@ -229,10 +228,6 @@ export default function AskPage({ onNavigate }: AskPageProps) {
       // ignore
     }
   }, [messages]);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading]);
 
   const sendPrompt = async (promptText: string, fileArg: File | null = null) => {
     const trimmed = promptText.trim();
@@ -655,7 +650,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     <AppShell currentPath="/ask/" onNavigate={onNavigate}>
       <div className="mx-auto max-w-[820px]">
         {/* Calm Unified Legal Assistant Surface */}
-        <div className="rounded-2xl bg-white border border-[#E8E7E3] flex flex-col min-h-[calc(100vh-12rem)] sm:min-h-[620px] overflow-hidden">
+        <div className="rounded-2xl bg-white border border-[#E8E7E3] flex flex-col h-[calc(100dvh-13rem)] min-h-[420px] md:h-[calc(100dvh-11rem)] md:min-h-[520px] overflow-hidden">
           {/* Minimal 2-Zone Header */}
           <div className="px-4 sm:px-6 py-3 border-b border-[#EEEDE9] flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -737,7 +732,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
           )}
 
           {/* Conversation Viewport */}
-          <div className="flex-1 px-4 sm:px-6 py-5 space-y-5 overflow-y-auto">
+          <div className="min-h-0 flex-1 px-4 sm:px-6 py-5 space-y-5 overflow-y-auto overscroll-contain">
             {messages.length === 0 && !loading && (
               <div className="max-w-xl mx-auto py-6 sm:py-10 space-y-6">
                 <div className="text-center space-y-1.5">
@@ -953,7 +948,6 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                 Reviewing Ugandan laws...
               </div>
             )}
-            <div ref={endRef} />
           </div>
 
           {/* Clean Bottom Composer */}
