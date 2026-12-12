@@ -646,7 +646,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
 
   const starterSituations = showAllPrompts ? t.situations : t.situations.slice(0, 4);
 
-  const widowLandDisputePrompt = "I am a widow living in Kitgum District with five children. My late husband's relatives are claiming that the land where we have lived and farmed for years belongs to them. They are threatening to remove us.\n\nMy husband passed away without leaving a clear will. I have some documents showing our occupation of the land, but I do not know whether I have inheritance rights or what legal protections are available to me and my children.\n\nUnder Ugandan law:\n1. What rights might I have as a surviving spouse?\n2. What protections apply to family land?\n3. What should I do if the relatives attempt to evict us?\n4. Which documents should I collect?\n5. Where can I obtain affordable legal assistance in Kitgum?\n\nExplain the applicable laws, relevant sections and practical steps. Distinguish established legal rights from matters that depend on further evidence.";
+  const widowLandDisputePrompt = "My name is Sarah. I am a widow living in Kitgum District with five children. My late husband's relatives are claiming that the land where we have lived and farmed for years belongs to them. They are threatening to remove us.\n\nMy husband passed away without leaving a clear will. I have some documents showing our occupation of the land, but I do not know whether I have inheritance rights or what legal protections are available to me and my children.\n\nUnder Ugandan law:\n1. What rights might I have as a surviving spouse?\n2. What protections apply to family land?\n3. What should I do if the relatives attempt to evict us?\n4. Which documents should I collect?\n5. Where can I obtain affordable legal assistance in Kitgum?\n\nExplain the applicable laws, relevant sections and practical steps. Distinguish established legal rights from matters that depend on further evidence.";
 
   return (
     <AppShell currentPath="/ask/" onNavigate={onNavigate}>
@@ -739,7 +739,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
               <div className="max-w-xl mx-auto py-6 sm:py-10 space-y-6">
                 <div className="text-center space-y-1.5">
                   <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1E1A24] text-balance">
-                    How can HakiConnect help?
+                    How can we help Sarah?
                   </h2>
                   <p className="text-xs sm:text-sm text-[#6B6475]">
                     Choose a common situation or ask in your own words below.
@@ -765,9 +765,9 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                     onClick={() => void sendPrompt(widowLandDisputePrompt, null)}
                     className="sm:col-span-2 text-left rounded-xl bg-[#F3EEF9] hover:bg-[#E9DDF2] border border-[#DCCAE8] px-3.5 py-3 transition-colors cursor-pointer"
                   >
-                    <div className="text-[11px] font-medium text-[#5B2A86]">Land &amp; succession · Fictional scenario</div>
+                    <div className="text-[11px] font-medium text-[#5B2A86]">Sarah’s story · Land &amp; succession</div>
                     <div className="text-xs sm:text-sm font-semibold text-[#1E1A24] mt-0.5">
-                      Widow facing a family land dispute
+                      Sarah’s family land dispute
                     </div>
                     <div className="text-[11px] text-[#6B6475] mt-1">
                       Kitgum · Five children · Inheritance and eviction concerns
