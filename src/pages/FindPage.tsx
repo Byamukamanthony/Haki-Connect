@@ -145,32 +145,24 @@ function PlaceMarkerIcon({
   const active = selected || hovered;
 
   return (
-    <div
-      className={`group flex flex-col items-center transition-transform duration-150 ${
-        active ? 'scale-115' : 'hover:scale-110'
-      }`}
-    >
+    <div className={`relative flex flex-col items-center transition-transform duration-150 ${active ? 'scale-110' : 'hover:scale-105'}`}>
       <div
-        className={`flex items-center gap-1.5 rounded-full border-2 border-white shadow-[0_6px_16px_rgba(30,26,36,0.28)] transition-colors ${
-          selected
-            ? 'bg-[#5B2A86] text-white px-2.5 py-1.5 ring-4 ring-[#5B2A86]/25'
+        title={item.name}
+        className={`h-9 w-9 rounded-full border-[3px] border-white flex items-center justify-center shadow-[0_2px_8px_rgba(60,40,80,0.4)] transition-all ${
+          active
+            ? 'bg-[#451E68] text-white ring-[5px] ring-[#5B2A86]/20'
             : isVerified
-              ? 'bg-[#5B2A86] text-white p-2'
-              : 'bg-[#1E1A24] text-white p-2'
+              ? 'bg-[#5B2A86] text-white'
+              : 'bg-[#76509B] text-white'
         }`}
       >
-        <Icon className="w-3.5 h-3.5 shrink-0" />
-        {selected && (
-          <span className="text-[11px] font-bold max-w-[130px] truncate leading-none">
-            {item.name}
-          </span>
-        )}
+        <Icon className="h-[17px] w-[17px] stroke-[2.4]" />
       </div>
-      <div
-        className={`w-2 h-2 rotate-45 -mt-1 border-r border-b border-white ${
-          selected ? 'bg-[#5B2A86]' : isVerified ? 'bg-[#5B2A86]' : 'bg-[#1E1A24]'
-        }`}
-      />
+      {selected && (
+        <div className="absolute left-1/2 top-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-white px-2 py-1 text-[10px] font-bold text-[#30263A] shadow-lg border border-[#E8E0ED]">
+          {item.name}
+        </div>
+      )}
     </div>
   );
 }
@@ -430,13 +422,17 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
 
     const combined = [...verifiedMatches, ...googlePlaces];
     for (const item of combined) {
-      const marker = L.circleMarker([item.lat, item.lng], {
-        radius: selectedMarker?.id === item.id ? 10 : 8,
-        color: '#FFFFFF',
-        fillColor: item.source === 'Verified Public Institution' ? '#5B2A86' : '#1E1A24',
-        fillOpacity: 0.95,
-        weight: 2,
-      }).addTo(group);
+      const typeLower = item.type.toLowerCase();
+      const symbol = typeLower.includes('police') ? '🛡' : typeLower.includes('court') ? '⚖' : typeLower.includes('legal') || typeLower.includes('lawyer') ? '⚖' : '🏛';
+      const active = selectedMarker?.id === item.id;
+      const markerIcon = L.divIcon({
+        className: 'haki-law-map-marker',
+        html: `<div style="width:${active ? 40 : 34}px;height:${active ? 40 : 34}px;border:3px solid #fff;border-radius:50%;background:${active ? '#451E68' : '#5B2A86'};display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;line-height:1;box-shadow:0 2px 8px rgba(40,24,55,.42);">${symbol}</div>`,
+        iconSize: [active ? 40 : 34, active ? 40 : 34],
+        iconAnchor: [active ? 20 : 17, active ? 20 : 17],
+        popupAnchor: [0, active ? -19 : -16],
+      });
+      const marker = L.marker([item.lat, item.lng], { icon: markerIcon, zIndexOffset: active ? 1000 : 0 }).addTo(group);
       marker.bindPopup(
         `<strong>${item.name}</strong><br/><span style="font-size:11px;color:#5B2A86">${item.source}</span><br/><span style="font-size:11px">${item.address}</span>`
       );
