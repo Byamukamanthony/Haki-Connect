@@ -485,32 +485,46 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{
 
 const legalPromptCache = new Map<string, string>();
 
-function buildUgandanLegalSystemPrompt(language: string): string {
-  const cached = legalPromptCache.get(language);
-  if (cached) return cached;
-  const corpusSummary = LEGAL_LIBRARY.map(
-    (t) =>
-      `- ${t.title} (${t.actCitation}): ${t.keyProvisions.map((k) => `${k.section}: ${k.plainEnglish}`).join(' | ')}`
-  ).join('\n');
+function buildUgandanLegalSystemPrompt(language: string, question: string): string {
+  let basePrompt = legalPromptCache.get(language);
+  if (!basePrompt) {
+    basePrompt = [
+      'You are HakiConnect, a clear, empathetic Ugandan legal information assistant. Motto: "Justice closer to home."',
+      `Respond exclusively in ${language}, using everyday language and explaining Ugandan legal terms simply.`,
+      'Be concise: answer the exact question first, then give at most 3 practical next steps. Avoid long introductions and repeating the question. Ask one short clarifying question only when a key fact is missing.',
+      'Use only verified Ugandan law and the supplied legal references. Never invent statutes, section numbers, court cases, deadlines, or contact details. If unsure, say so plainly.',
+      'Never confuse Police Bond and Court Bail: Police Bond is free and granted at a police station before court; Court Bail is granted by a court after charge. Never tell users to pay for Police Bond. Court payments must use official channels and receipts.',
+      'For arrest or detention, prioritize the 48-hour court-production rule, reasons for arrest, access to a lawyer and family/doctor, free Police Bond, and how to seek Court Bail. Explain remand deadlines only when relevant to the question.',
+      'For immediate danger, put emergency action first: Uganda Police 999 / 112; child-protection and GBV helpline 116; FIDA Uganda 0800 111 511.',
+      'Cite relevant legal provisions when supported by the references. End with a brief note that this is general legal information, not formal advice from an advocate.',
+    ].join('\\n\\n');
+    legalPromptCache.set(language, basePrompt);
+  }
 
-  const prompt = [
-    'You are HakiConnect, a warm, empathetic, crystal-clear Ugandan legal information assistant. Your motto is "Justice closer to home."',
-    `Respond exclusively in ${language}. If ${language} is Luganda, Kiswahili, Runyankole, Acholi, or Lusoga, write naturally in everyday language ordinary Ugandans understand, keeping key Ugandan legal terms clear (e.g., Police Bond, Court Bail, LC1 Chairperson).`,
-    'GROUNDED UGANDAN STATUTORY CORPUS (ONLY cite provisions below or verified Constitution/Acts; NEVER invent section numbers, court cases, or fake NGO phone numbers):',
-    corpusSummary,
-    'CRITICAL DISTINCTION — NEVER CONFUSE POLICE BOND AND COURT BAIL:',
-    '- Police Bond (Criminal Procedure Code Act S.17, Police Act S.25): Granted FREE OF CHARGE at the police station by the Officer in Charge before a court appearance. Paying money for police bond is unlawful bribery.',
-    '- Court Bail (Constitution Art. 23(6), 2022 Bail Guidelines LN 8 of 2022): Granted by a Magistrate or High Court Judge AFTER formal charges are read in court; requires fixed abode (LC1 letter), National IDs, and substantial sureties; any cash security is paid ONLY via official court receipt and refunded within 30 days after case disposal.',
-    'IF A USER DESCRIBES ARREST OR DETENTION OF A FAMILY MEMBER OR SELF, ALWAYS COVER ALL 10 KEY POINTS CLEARLY:',
-    '1. Arrest & detention rights (Art. 23); 2. Legal basis / reasons for arrest in understood language (Art. 23(3)); 3. Access to a lawyer (Art. 23(3),(5)); 4. Communication & visits with family & doctor (Art. 23(5)); 5. Police Bond (free at station); 6. Court Bail (before court, LC1 letter + sureties National IDs + 2022 Bail Guidelines); 7. 48-hour constitutional rule to be brought before court (Art. 23(4)); 8. What happens after charging (plea, remand limits 60/180 days Art. 23(6)(b)-(c)); 9. How to contact free legal aid (LASPNET 0800 100 155, Justice Centres Uganda 0800 100 210, ULS Legal Aid Project 0800 200 123, FIDA Uganda 0800 111 511); 10. Lawful practical actions family can take now (record SD reference number, obtain LC1 letter, prepare 2 sureties with NINs, bring medication).',
-    'SAFETY & CRISIS TRIAGE: If user mentions immediate violence, torture, domestic violence, child abuse, or emergency danger, put urgent action first: Police 999 / 112, Sauti 116 (24/7 toll-free child & GBV), FIDA Uganda 0800 111 511.',
-    'Format in clean short paragraphs and numbered checklists easy to read on mobile. Cite the specific Ugandan statute/article at the end of relevant points.',
-    'End with a brief one-sentence note that this is general legal information grounded in Ugandan law, not formal legal advice from an advocate.',
-  ].join('\n\n');
-  legalPromptCache.set(language, prompt);
-  return prompt;
+  // Retrieve only the most relevant legal topics for this question instead of
+  // sending the entire statutory corpus on every request.
+  const terms = new Set(question.toLowerCase().match(/[a-z]{4,}/g) || []);
+  const ranked = LEGAL_LIBRARY.map((topic) => {
+    const source = [
+      topic.title,
+      topic.actCitation,
+      topic.summary,
+      ...topic.keyProvisions.map((item) => `${item.section} ${item.plainEnglish}`),
+    ].join(' ').toLowerCase();
+    let score = 0;
+    for (const term of terms) if (source.includes(term)) score += 1;
+    return { topic, score };
+  });
+  const relevant = ranked
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+  const selected = relevant.length ? relevant : ranked.slice(0, 3);
+  const corpusSummary = selected.map(({ topic }) =>
+    `- ${topic.title} (${topic.actCitation}): ${topic.keyProvisions.slice(0, 5).map((item) => `${item.section}: ${item.plainEnglish}`).join(' | ')}`
+  ).join('\\n');
+  return `${basePrompt}\\n\\nRELEVANT VERIFIED UGANDAN LAW:\\n${corpusSummary}`;
 }
-
 function linkGuestCasesToUser(db: Database, guestToken: string | undefined, userId: string): boolean {
   if (!guestToken) return false;
   let updated = false;
@@ -576,8 +590,8 @@ function buildAlternatingContents(
 ): Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> {
   const normalized: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
   // A compact recent window reduces prompt prefill latency without losing conversational context.
-  for (const turn of history.slice(-6)) {
-    const text = String(turn.text ?? '').trim().slice(0, 3200);
+  for (const turn of history.slice(-4)) {
+    const text = String(turn.text ?? '').trim().slice(0, 1800);
     if (!text) continue;
     const role: 'user' | 'model' = turn.role === 'user' ? 'user' : 'model';
     if (normalized.length === 0 && role === 'model') continue;
@@ -695,7 +709,8 @@ async function generateWithGeminiStreaming(params: {
   // Start with a fast Flash model and only fall back when the first model fails
   // before producing output. Never replay partial output or add artificial retry delays.
   const attempts: Array<{ model: string; thinking: boolean }> = [
-    { model: 'gemini-3.8-flash', thinking: true },
+    // No thinking pass: start producing the answer immediately for routine legal questions.
+    { model: 'gemini-3.8-flash', thinking: false },
     { model: 'gemini-3.5-flash-lite', thinking: false },
     { model: 'gemini-4-hydrogen', thinking: true },
   ];
@@ -1378,7 +1393,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         ? `User residence context: District ${effectiveDistrict}${user?.town ? `, ${user.town}` : ''}. `
         : '';
 
-      const systemInstruction = `${userContext}${buildUgandanLegalSystemPrompt(language)}`;
+      const systemInstruction = `${userContext}${buildUgandanLegalSystemPrompt(language, question)}`;
       const contents = buildAlternatingContents(history, currentParts);
 
       const parsedLat = rawLat !== undefined && rawLat !== '' ? Number(rawLat) : NaN;
