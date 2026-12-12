@@ -91,7 +91,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                       {topic.pdfPath ? 'PDF Attached' : 'Statutory Guide'}
                     </span>
                     <span className={`text-[11px] ${active ? 'text-[#E4D9F2]' : 'text-[#6B6475]'}`}>
-                      Verified {topic.lastVerified}
+                      Source review recorded {topic.lastVerified}
                     </span>
                   </div>
                   <div className="mt-2 font-display font-bold text-sm">{topic.shortTitle}</div>
