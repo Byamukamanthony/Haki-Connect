@@ -370,12 +370,12 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     <AppShell currentPath="/portal/" onNavigate={onNavigate} titleTop="Institutional" titleBottom="Dashboard" primaryCtaLabel="Public Directory" primaryCtaPath="/directory/">
       {!user ? (
         <section className={`${panel} mx-auto max-w-3xl overflow-hidden`}>
-          <div className="bg-gradient-to-br from-[#29163C] via-[#45205F] to-[#69408E] p-7 text-white sm:p-9">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-[#74717A]/90">
+          <div className="bg-gradient-to-br from-[#3D1B59] via-[#5B2A86] to-[#76509B] p-6 text-white sm:p-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-[#F1E8F7]">
               <Building2 className="h-4 w-4" /> HakiConnect partner workspace
             </div>
             <h1 className="mt-5 max-w-xl font-display text-3xl font-bold tracking-tight sm:text-4xl">Legal services, coordinated in one place.</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-[#74717A]/75">A shared workspace for individual advocates, law firms, legal-aid organisations and institutional legal teams. Manage profiles, professional verification and citizen referrals.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-[#E8DDF0]">A shared workspace for individual advocates, law firms, legal-aid organisations and institutional legal teams. Manage profiles, professional verification and citizen referrals.</p>
           </div>
           <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
             <div>
@@ -399,12 +399,12 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
         </section>
       ) : (
         <div className="space-y-4">
-          <section className="relative overflow-hidden rounded-2xl border border-[#E8E7E3] bg-white p-4 text-[#25242A] shadow-none sm:p-5">
+          <section className="relative overflow-hidden rounded-2xl border border-[#DCCBE8] bg-gradient-to-br from-[#F7F1FA] via-white to-[#F1E8F6] p-4 text-[#25242A] shadow-none sm:p-5">
             <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-[#E8E7E3]" />
             <div className="pointer-events-none absolute -right-2 -top-12 h-44 w-44 rounded-full border border-[#E8E7E3]" />
             <div className="relative flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#74717A]/80">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#DCCBE8] bg-white/75 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5B2A86]">
                   <Building2 className="h-3.5 w-3.5" /> Institutional workspace
                 </div>
                 <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">Good day, {user.fullName || user.username}</h1>
@@ -427,8 +427,8 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                 { label: 'Open referrals', value: openReferrals.length, icon: FolderKanban },
               ].map((metric) => {
                 const Icon = metric.icon;
-                return <div key={metric.label} className="rounded-2xl border border-[#E8E7E3] bg-[#F7F6F4] p-3.5 backdrop-blur-sm">
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[#74717A]/65"><span>{metric.label}</span><Icon className="h-4 w-4 text-[#74717A]/65" /></div>
+                return <div key={metric.label} className="rounded-2xl border border-[#E5D8ED] bg-white/85 p-3.5 backdrop-blur-sm">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[#75677F]"><span>{metric.label}</span><Icon className="h-4 w-4 text-[#75677F]" /></div>
                   <div className="mt-2 font-display text-2xl font-bold tabular-nums">{loading ? '—' : metric.value}</div>
                 </div>;
               })}
