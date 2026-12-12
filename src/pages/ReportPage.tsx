@@ -307,8 +307,8 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
 
   return (
     <AppShell currentPath="/report/" onNavigate={onNavigate}>
-      <div className="mx-auto max-w-[780px] space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#1E1A24] text-white px-5 py-3.5 text-xs">
+      <div className="mx-auto max-w-[780px] space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F2EEF5] text-[#40334B] px-4 py-3 text-xs">
           <span>
             <strong>Immediate danger?</strong> Call Police <strong>999 / 112</strong> or{' '}
             <strong>Sauti 116</strong> right now.
@@ -323,7 +323,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
         </div>
 
         {submittedCase ? (
-          <section className="rounded-2xl bg-white border border-[#2E7D4F]/40 p-6 space-y-4 shadow-xs">
+          <section className="rounded-2xl bg-white border border-[#2E7D4F]/40 p-4 space-y-4 shadow-xs">
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[#2E7D4F]">
               <CheckCircle2 className="w-4 h-4" />
               Report Received &amp; Tracked
@@ -374,9 +374,9 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
             </div>
           </section>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {/* Step 1: Interactive Location Picker */}
-            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-semibold text-[#5B2A86]">Step 1 of 4</span>
@@ -410,7 +410,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
                 Tap anywhere on the map or drag the purple pin to the exact village, road, or LC1 area.
               </p>
 
-              <div className="rounded-3xl overflow-hidden border border-[#E4D9F2] h-[340px] sm:h-[380px] relative bg-[#EAE3F4] shadow-[0_6px_24px_rgba(30,26,36,0.06)]">
+              <div className="rounded-2xl overflow-hidden border border-[#E4D9F2] h-[340px] sm:h-[380px] relative bg-[#EAE3F4] shadow-sm">
                 {!useOsmFallback && MAPS_KEY && (
                   <button
                     type="button"
@@ -524,7 +524,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
             </section>
 
             {/* Step 2: Type of Dispute */}
-            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-3">
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-3">
               <div>
                 <span className="text-xs font-semibold text-[#5B2A86]">Step 2 of 4</span>
                 <h2 className="font-display font-bold text-base text-[#1E1A24] flex items-center gap-2">
@@ -551,7 +551,7 @@ export default function ReportPage({ onNavigate, quotaExceeded = false }: Report
             </section>
 
             {/* Step 3 & 4: Details + Consent */}
-            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-semibold text-[#5B2A86]">Steps 3 &amp; 4</span>
