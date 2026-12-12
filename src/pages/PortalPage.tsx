@@ -32,7 +32,7 @@ interface PortalPageProps {
 
 type DashboardTab = 'overview' | 'team' | 'referrals' | 'verification' | 'register';
 
-const panel = 'rounded-2xl border border-[#E7E1EF] bg-white shadow-[0_2px_12px_rgba(36,20,56,0.035)]';
+const panel = 'rounded-2xl border border-[#E8E7E3] bg-white shadow-none';
 const field = 'w-full rounded-xl border border-[#E2DCEB] bg-[#FCFBFE] px-3 py-2.5 text-sm text-[#211A2B] outline-none focus:border-[#68409A] focus:ring-2 focus:ring-[#68409A]/10';
 const primaryButton = 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#5B2A86] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#48206D] disabled:cursor-not-allowed disabled:opacity-50';
 const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-xl border border-[#E2DCEB] bg-white px-3 py-2.5 text-xs font-semibold text-[#443A50] transition hover:border-[#B9A6CE] hover:bg-[#FAF8FD] disabled:opacity-50';
@@ -371,13 +371,13 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
       {!user ? (
         <section className={`${panel} mx-auto max-w-3xl overflow-hidden`}>
           <div className="bg-gradient-to-br from-[#29163C] via-[#45205F] to-[#69408E] p-7 text-white sm:p-9">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-white/90">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-bold text-[#74717A]/90">
               <Building2 className="h-4 w-4" /> HakiConnect partner workspace
             </div>
             <h1 className="mt-5 max-w-xl font-display text-3xl font-bold tracking-tight sm:text-4xl">Legal services, coordinated in one place.</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">A shared workspace for individual advocates, law firms, legal-aid organisations and institutional legal teams. Manage profiles, professional verification and citizen referrals.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-[#74717A]/75">A shared workspace for individual advocates, law firms, legal-aid organisations and institutional legal teams. Manage profiles, professional verification and citizen referrals.</p>
           </div>
-          <div className="grid gap-4 p-6 sm:grid-cols-2 sm:p-8">
+          <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
             <div>
               <h2 className="font-display text-xl font-bold text-[#211A2B]">{t.portalTitle}</h2>
               <p className="mt-2 text-sm leading-6 text-[#6F6679]">Sign in to register a legal practice, manage lawyer profiles under your organisation, upload practising certificates privately and respond to referrals. New profiles remain pending until HakiConnect completes its review.</p>
@@ -386,7 +386,7 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                 <button type="button" onClick={() => onNavigate('/account/signup/')} className={secondaryButton}>Create account</button>
               </div>
             </div>
-            <div className="rounded-2xl bg-[#F7F3FB] p-5">
+            <div className="rounded-2xl bg-[#F7F3FB] p-4">
               <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#705B85]">Workspace capabilities</p>
               <ul className="mt-3 space-y-3 text-xs leading-5 text-[#51475D]">
                 <li className="flex gap-2"><Users className="h-4 w-4 shrink-0 text-[#5B2A86]" /> Individual lawyer and organisation profiles</li>
@@ -398,17 +398,17 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
           </div>
         </section>
       ) : (
-        <div className="space-y-5">
-          <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#241333] via-[#45205F] to-[#67418C] p-5 text-white shadow-[0_12px_32px_rgba(48,24,70,0.13)] sm:p-7">
-            <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-white/10" />
-            <div className="pointer-events-none absolute -right-2 -top-12 h-44 w-44 rounded-full border border-white/10" />
+        <div className="space-y-4">
+          <section className="relative overflow-hidden rounded-2xl border border-[#E8E7E3] bg-white p-4 text-[#25242A] shadow-none sm:p-5">
+            <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full border border-[#E8E7E3]" />
+            <div className="pointer-events-none absolute -right-2 -top-12 h-44 w-44 rounded-full border border-[#E8E7E3]" />
             <div className="relative flex flex-wrap items-end justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-white/80">
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#74717A]/80">
                   <Building2 className="h-3.5 w-3.5" /> Institutional workspace
                 </div>
                 <h1 className="mt-4 font-display text-2xl font-bold tracking-tight sm:text-3xl">Good day, {user.fullName || user.username}</h1>
-                <p className="mt-1 max-w-xl text-xs leading-5 text-white/70">Coordinate legal services, manage advocates and keep citizen referrals moving.</p>
+                <p className="mt-1 max-w-xl text-xs leading-5 text-[#74717A]/70">Coordinate legal services, manage advocates and keep citizen referrals moving.</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void loadPortalData(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-50">
@@ -427,8 +427,8 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                 { label: 'Open referrals', value: openReferrals.length, icon: FolderKanban },
               ].map((metric) => {
                 const Icon = metric.icon;
-                return <div key={metric.label} className="rounded-2xl border border-white/10 bg-white/[0.09] p-3.5 backdrop-blur-sm">
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-white/65"><span>{metric.label}</span><Icon className="h-4 w-4 text-white/65" /></div>
+                return <div key={metric.label} className="rounded-2xl border border-[#E8E7E3] bg-[#F7F6F4] p-3.5 backdrop-blur-sm">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[#74717A]/65"><span>{metric.label}</span><Icon className="h-4 w-4 text-[#74717A]/65" /></div>
                   <div className="mt-2 font-display text-2xl font-bold tabular-nums">{loading ? '—' : metric.value}</div>
                 </div>;
               })}
@@ -442,7 +442,7 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
-              return <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-[11px] font-bold transition ${active ? 'bg-[#5B2A86] text-white shadow-sm' : 'text-[#6F6679] hover:bg-[#F7F3FB] hover:text-[#352343]'}`}>
+              return <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-[11px] font-bold transition ${active ? 'bg-[#F0EAF4] text-[#68458A]' : 'text-[#6F6679] hover:bg-[#F7F3FB] hover:text-[#352343]'}`}>
                 <Icon className="h-3.5 w-3.5" />{tab.label}{tab.count !== undefined && <span className={`rounded-full px-1.5 py-0.5 text-[9px] ${active ? 'bg-white/15 text-white' : 'bg-[#F0EBF5] text-[#665475]'}`}>{tab.count}</span>}
               </button>;
             })}
@@ -454,7 +454,7 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
             <>
               {activeTab === 'overview' && (
                 <div className="grid gap-4 xl:grid-cols-[1.35fr_0.85fr]">
-                  <section className={`${panel} p-5`}>
+                  <section className={`${panel} p-4`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div><h2 className="font-display text-lg font-bold text-[#211A2B]">Workspace overview</h2><p className="mt-1 text-xs text-[#766D80]">Your institution's legal-service activity at a glance.</p></div>
                       <button type="button" onClick={() => setActiveTab('team')} className="text-xs font-bold text-[#5B2A86] hover:underline">Manage profiles <ArrowUpRight className="inline h-3.5 w-3.5" /></button>
@@ -465,9 +465,9 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                       <div className="rounded-2xl bg-[#F1F6FC] p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-[#557398]">Appointments</p><p className="mt-1 font-display text-2xl font-bold text-[#315C91]">{scheduledReferrals.length}</p><p className="mt-1 text-[10px] text-[#6D7E91]">Consultations scheduled</p></div>
                     </div>
                     <div className="mt-5 flex items-center justify-between"><h3 className="text-sm font-bold text-[#211A2B]">Recent referrals</h3><button type="button" onClick={() => setActiveTab('referrals')} className="text-[11px] font-bold text-[#5B2A86] hover:underline">View all</button></div>
-                    {incomingReferrals.length ? <div className="mt-3 space-y-2">{incomingReferrals.slice(0, 4).map((r) => <button key={r.id} type="button" onClick={() => setActiveTab('referrals')} className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#EEE9F3] p-3 text-left transition hover:border-[#C9B7DC] hover:bg-[#FCFAFE]"><div className="min-w-0"><p className="truncate text-xs font-bold text-[#3B2B4B]">{r.specialty} · {r.district}</p><p className="mt-1 truncate text-[10px] text-[#81778B]">{r.id} · {r.providerName}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ${referralTone(r.status)}`}>{r.status}</span></button>)}</div> : <div className="mt-3 rounded-xl border border-dashed border-[#DED5E8] p-5 text-center text-xs text-[#81778B]">No citizen referrals have reached your profiles yet.</div>}
+                    {incomingReferrals.length ? <div className="mt-3 space-y-2">{incomingReferrals.slice(0, 4).map((r) => <button key={r.id} type="button" onClick={() => setActiveTab('referrals')} className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#EEE9F3] p-3 text-left transition hover:border-[#C9B7DC] hover:bg-[#FCFAFE]"><div className="min-w-0"><p className="truncate text-xs font-bold text-[#3B2B4B]">{r.specialty} · {r.district}</p><p className="mt-1 truncate text-[10px] text-[#81778B]">{r.id} · {r.providerName}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold ${referralTone(r.status)}`}>{r.status}</span></button>)}</div> : <div className="mt-3 rounded-xl border border-dashed border-[#DED5E8] p-4 text-center text-xs text-[#81778B]">No citizen referrals have reached your profiles yet.</div>}
                   </section>
-                  <section className={`${panel} p-5`}>
+                  <section className={`${panel} p-4`}>
                     <h2 className="font-display text-lg font-bold text-[#211A2B]">Action centre</h2>
                     <p className="mt-1 text-xs text-[#766D80]">Keep your organisation ready to receive referrals.</p>
                     <div className="mt-4 space-y-2">
@@ -484,15 +484,15 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
               )}
 
               {activeTab === 'team' && (
-                <section className={`${panel} p-5`}>
+                <section className={`${panel} p-4`}>
                   <div className="flex flex-wrap items-end justify-between gap-3">
                     <div><h2 className="font-display text-lg font-bold text-[#211A2B]">Lawyers & organisation profiles</h2><p className="mt-1 text-xs text-[#766D80]">Manage the profiles registered to this account. Lawyers can be linked to a law firm or legal-aid organisation.</p></div>
                     <button type="button" onClick={() => setActiveTab('register')} className={primaryButton}><Plus className="h-3.5 w-3.5" /> Add profile</button>
                   </div>
                   {myProfiles.length ? (
-                    <div className="mt-5 space-y-5">
+                    <div className="mt-5 space-y-4">
                       {organisationProfiles.length > 0 && <div><div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#78698A]"><Building2 className="h-4 w-4" /> Organisations & chambers</div><div className="grid gap-3 lg:grid-cols-2">{organisationProfiles.map(renderProfileCard)}</div></div>}
-                      <div><div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#78698A]"><Users className="h-4 w-4" /> Advocates & lawyers <span className="rounded-full bg-[#F1ECF6] px-2 py-0.5 text-[9px]">{lawyerProfiles.length}</span></div>{lawyerProfiles.length ? <div className="grid gap-3 lg:grid-cols-2">{lawyerProfiles.map(renderProfileCard)}</div> : <div className="rounded-xl border border-dashed border-[#DED5E8] p-5 text-xs text-[#81778B]">No lawyer profiles yet. Add an individual advocate or link a lawyer to one of your organisations.</div>}</div>
+                      <div><div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#78698A]"><Users className="h-4 w-4" /> Advocates & lawyers <span className="rounded-full bg-[#F1ECF6] px-2 py-0.5 text-[9px]">{lawyerProfiles.length}</span></div>{lawyerProfiles.length ? <div className="grid gap-3 lg:grid-cols-2">{lawyerProfiles.map(renderProfileCard)}</div> : <div className="rounded-xl border border-dashed border-[#DED5E8] p-4 text-xs text-[#81778B]">No lawyer profiles yet. Add an individual advocate or link a lawyer to one of your organisations.</div>}</div>
                     </div>
                   ) : <div className="mt-5 rounded-2xl border border-dashed border-[#DED5E8] p-8 text-center"><Users className="mx-auto h-8 w-8 text-[#A18DAF]" /><h3 className="mt-3 text-sm font-bold text-[#3B2B4B]">Start building your legal team</h3><p className="mx-auto mt-1 max-w-md text-xs leading-5 text-[#81778B]">Register your law firm or legal-aid organisation, then add individual lawyer profiles under it. Lawyers can also register independently.</p><button type="button" onClick={() => setActiveTab('register')} className={`${primaryButton} mt-4`}><Plus className="h-3.5 w-3.5" /> Create first profile</button></div>}
                   <div className="mt-5 rounded-xl bg-[#F7F3FB] p-3 text-[10px] leading-4 text-[#665475]">Team links organise public professional profiles under your account. They do not grant another person access to your login, private client information or certificate vault.</div>
@@ -500,7 +500,7 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
               )}
 
               {activeTab === 'referrals' && (
-                <section className={`${panel} p-5`}>
+                <section className={`${panel} p-4`}>
                   <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-[#211A2B]">Referrals & appointments</h2><p className="mt-1 text-xs text-[#766D80]">Track citizen referrals received by your managed profiles and update their progress.</p></div><span className="rounded-full bg-[#F2EDF8] px-3 py-1.5 text-[10px] font-bold text-[#5B2A86]">{incomingReferrals.length} total</span></div>
                   <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_210px]"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#91869C]" /><input value={referralQuery} onChange={(e) => setReferralQuery(e.target.value)} placeholder="Search reference, district, service…" className={`${field} pl-9`} /></div><div className="relative"><Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#91869C]" /><select value={referralFilter} onChange={(e) => setReferralFilter(e.target.value)} className={`${field} pl-9`}><option value="all">All statuses</option>{['Submitted', 'Acknowledged', 'Consultation Scheduled', 'Completed', 'Declined'].map((s) => <option key={s} value={s}>{s}</option>)}</select></div></div>
                   <div className="mt-4 space-y-3">{filteredReferrals.length ? filteredReferrals.map(renderReferralCard) : <div className="rounded-xl border border-dashed border-[#DED5E8] p-7 text-center text-xs text-[#81778B]">{incomingReferrals.length ? 'No referrals match your current search or status filter.' : 'No referrals have been assigned to your profiles yet.'}</div>}</div>
@@ -508,18 +508,18 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
               )}
 
               {activeTab === 'verification' && (
-                <section className={`${panel} p-5`}>
+                <section className={`${panel} p-4`}>
                   <div><h2 className="font-display text-lg font-bold text-[#211A2B]">Professional credentials & verification</h2><p className="mt-1 text-xs leading-5 text-[#766D80]">Upload practising certificates for individual advocates. Organisation profiles are reviewed separately by HakiConnect administrators.</p></div>
                   <div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#EFF9F2] p-3"><p className="text-[10px] font-bold text-[#4A805E]">Verified</p><p className="mt-1 text-xl font-bold text-[#246A42]">{verifiedProfiles.length}</p></div><div className="rounded-xl bg-[#FFF9EC] p-3"><p className="text-[10px] font-bold text-[#8A6B31]">Pending / review</p><p className="mt-1 text-xl font-bold text-[#79520B]">{pendingProfiles.length}</p></div><div className="rounded-xl bg-[#F5F0FA] p-3"><p className="text-[10px] font-bold text-[#705B85]">Lawyer credentials</p><p className="mt-1 text-xl font-bold text-[#5B2A86]">{lawyerProfiles.filter((p) => p.hasPrivateCertificate).length}/{lawyerProfiles.length}</p></div></div>
-                  <div className="mt-5 space-y-3">{myProfiles.length ? myProfiles.map((p) => <article key={p.id} className="rounded-2xl border border-[#E8E2EF] p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-bold text-[#211A2B]">{p.name}</h3><p className="mt-1 text-[10px] text-[#81778B]">{p.providerType === 'lawyer' ? 'Advocate / Lawyer' : p.providerType === 'law_firm' ? 'Law firm / Chambers' : 'Legal-aid organisation'} · {p.verificationStatus}</p></div><span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${badgeTone(p.verificationStatus)}`}>{p.verificationStatus}</span></div>{p.providerType === 'lawyer' ? <div className="mt-3 grid gap-2 md:grid-cols-[1fr_180px_auto] md:items-end"><div><label className="mb-1 block text-[10px] font-bold text-[#51475D]">Practising certificate (PDF, JPG or PNG · max 5 MB)</label><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setUploadFiles((prev) => ({ ...prev, [p.id]: e.target.files?.[0] || null }))} className="w-full rounded-xl border border-[#E2DCEB] bg-[#FCFBFE] p-2 text-[10px]" /></div><div><label className="mb-1 block text-[10px] font-bold text-[#51475D]">Certificate expiry date</label><input type="date" value={expiryDates[p.id] || p.certificateExpiryDate || ''} onChange={(e) => setExpiryDates((prev) => ({ ...prev, [p.id]: e.target.value }))} className={field} /></div><button type="button" disabled={uploadingCertId === p.id} onClick={() => void handleCertUpload(p.id)} className={primaryButton}><Upload className="h-3.5 w-3.5" />{uploadingCertId === p.id ? 'Uploading…' : 'Upload certificate'}</button></div> : <p className="mt-3 rounded-xl bg-[#F8F5FB] p-3 text-[10px] leading-4 text-[#6D6179]">Organisation verification is reviewed by HakiConnect. Do not upload a lawyer's practising certificate as an organisation document.</p>}{p.providerType === 'lawyer' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE9F3] pt-3">{p.hasPrivateCertificate ? <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#246A42]"><FileCheck2 className="h-3.5 w-3.5" /> Stored privately: {p.certificateOriginalName || 'Certificate uploaded'}</span> : <span className="text-[10px] text-[#8A5A00]">No practising certificate uploaded yet.</span>}{p.hasPrivateCertificate && <button type="button" disabled={downloadingCertId === p.id} onClick={() => void handleDownloadCert(p)} className="text-[10px] font-bold text-[#5B2A86] hover:underline">{downloadingCertId === p.id ? 'Downloading…' : 'Download certificate'}</button>}</div>}<p className="mt-2 text-[10px] leading-4 text-[#81778B]">{p.verificationSourceNote}</p></article>) : <div className="rounded-xl border border-dashed border-[#DED5E8] p-6 text-center text-xs text-[#81778B]">Register a lawyer or organisation profile to begin verification.</div>}</div>
+                  <div className="mt-5 space-y-3">{myProfiles.length ? myProfiles.map((p) => <article key={p.id} className="rounded-2xl border border-[#E8E2EF] p-4"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-bold text-[#211A2B]">{p.name}</h3><p className="mt-1 text-[10px] text-[#81778B]">{p.providerType === 'lawyer' ? 'Advocate / Lawyer' : p.providerType === 'law_firm' ? 'Law firm / Chambers' : 'Legal-aid organisation'} · {p.verificationStatus}</p></div><span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${badgeTone(p.verificationStatus)}`}>{p.verificationStatus}</span></div>{p.providerType === 'lawyer' ? <div className="mt-3 grid gap-2 md:grid-cols-[1fr_180px_auto] md:items-end"><div><label className="mb-1 block text-[10px] font-bold text-[#51475D]">Practising certificate (PDF, JPG or PNG · max 5 MB)</label><input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setUploadFiles((prev) => ({ ...prev, [p.id]: e.target.files?.[0] || null }))} className="w-full rounded-xl border border-[#E2DCEB] bg-[#FCFBFE] p-2 text-[10px]" /></div><div><label className="mb-1 block text-[10px] font-bold text-[#51475D]">Certificate expiry date</label><input type="date" value={expiryDates[p.id] || p.certificateExpiryDate || ''} onChange={(e) => setExpiryDates((prev) => ({ ...prev, [p.id]: e.target.value }))} className={field} /></div><button type="button" disabled={uploadingCertId === p.id} onClick={() => void handleCertUpload(p.id)} className={primaryButton}><Upload className="h-3.5 w-3.5" />{uploadingCertId === p.id ? 'Uploading…' : 'Upload certificate'}</button></div> : <p className="mt-3 rounded-xl bg-[#F8F5FB] p-3 text-[10px] leading-4 text-[#6D6179]">Organisation verification is reviewed by HakiConnect. Do not upload a lawyer's practising certificate as an organisation document.</p>}{p.providerType === 'lawyer' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE9F3] pt-3">{p.hasPrivateCertificate ? <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#246A42]"><FileCheck2 className="h-3.5 w-3.5" /> Stored privately: {p.certificateOriginalName || 'Certificate uploaded'}</span> : <span className="text-[10px] text-[#8A5A00]">No practising certificate uploaded yet.</span>}{p.hasPrivateCertificate && <button type="button" disabled={downloadingCertId === p.id} onClick={() => void handleDownloadCert(p)} className="text-[10px] font-bold text-[#5B2A86] hover:underline">{downloadingCertId === p.id ? 'Downloading…' : 'Download certificate'}</button>}</div>}<p className="mt-2 text-[10px] leading-4 text-[#81778B]">{p.verificationSourceNote}</p></article>) : <div className="rounded-xl border border-dashed border-[#DED5E8] p-4 text-center text-xs text-[#81778B]">Register a lawyer or organisation profile to begin verification.</div>}</div>
                   <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#E7E1EF] bg-[#FAF8FD] p-3 text-[10px] leading-4 text-[#6D6179]"><FileLock2 className="mt-0.5 h-4 w-4 shrink-0 text-[#5B2A86]" /> Certificates are handled through the authenticated private-file endpoint, not a public URL. Only the profile owner and authorised HakiConnect administrators can access them. Do not upload client files here.</div>
                 </section>
               )}
 
               {activeTab === 'register' && (
-                <section className={`${panel} p-5 sm:p-6`}>
+                <section className={`${panel} p-4 sm:p-4`}>
                   <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-[#211A2B]">Add a lawyer or organisation</h2><p className="mt-1 max-w-2xl text-xs leading-5 text-[#766D80]">Create a profile for an individual advocate, law firm or legal-aid organisation. New profiles are always pending until independently reviewed.</p></div><span className="rounded-full bg-[#FFF9EC] px-3 py-1.5 text-[10px] font-bold text-[#8A5A00]">Admin verification required</span></div>
-                  <form onSubmit={handleRegister} className="mt-5 space-y-5">
+                  <form onSubmit={handleRegister} className="mt-5 space-y-4">
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">Profile type *</label><select value={providerType} onChange={(e) => { setProviderType(e.target.value as 'lawyer' | 'law_firm' | 'legal_aid_org'); setParentProviderId(''); }} className={field}><option value="lawyer">Individual advocate / lawyer</option><option value="law_firm">Law firm / chambers</option><option value="legal_aid_org">Legal-aid organisation / clinic</option></select></div>
                       <div><label className="mb-1.5 block text-xs font-bold text-[#443A50]">{providerType === 'lawyer' ? 'Advocate full name *' : 'Registered organisation name *'}</label><input required value={name} onChange={(e) => setName(e.target.value)} placeholder={providerType === 'lawyer' ? 'e.g. Sarah Namusoke' : 'e.g. Namukasa & Co. Advocates'} className={field} /></div>
