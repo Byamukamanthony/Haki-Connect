@@ -1,0 +1,6 @@
+{
+  "name": "HakiConnect",
+  "description": "Justice closer to home. Know your rights, ask legal questions in your language, find help near you, and report cases to Local Council courts.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

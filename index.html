@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>HakiConnect | Justice closer to home</title>
+    <meta name="description" content="Know your rights, ask legal questions in your language, and find help near you." />
+    <meta property="og:title" content="HakiConnect | Justice closer to home" />
+    <meta property="og:description" content="Know your rights, ask legal questions in your language, and find help near you." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="/static/pwa/manifest.json" />
+    <meta name="theme-color" content="#5B2A86" />
+    <link rel="icon" href="/static/pwa/icon-192.png" />
+    <link rel="apple-touch-icon" href="/static/pwa/icon-192.png" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw.js"); }</script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
