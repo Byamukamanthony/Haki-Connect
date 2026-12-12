@@ -63,6 +63,44 @@ interface GroundedMapGuideResult {
 
 const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 
+let leafletAssetsPromise: Promise<void> | null = null;
+
+function loadLeafletAssets(): Promise<void> {
+  if (window.L) return Promise.resolve();
+  if (leafletAssetsPromise) return leafletAssetsPromise;
+
+  leafletAssetsPromise = new Promise<void>((resolve, reject) => {
+    if (!document.querySelector('link[data-haki-leaflet]')) {
+      const stylesheet = document.createElement('link');
+      stylesheet.rel = 'stylesheet';
+      stylesheet.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      stylesheet.dataset.hakiLeaflet = 'true';
+      document.head.appendChild(stylesheet);
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>('script[data-haki-leaflet]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Could not load the map library.')), { once: true });
+      if (window.L) resolve();
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.async = true;
+    script.dataset.hakiLeaflet = 'true';
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Could not load the map library.'));
+    document.head.appendChild(script);
+  }).catch((error) => {
+    leafletAssetsPromise = null;
+    throw error;
+  });
+
+  return leafletAssetsPromise;
+}
+
 function distanceKmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
   const dLat = ((b.lat - a.lat) * Math.PI) / 180;
@@ -199,6 +237,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
   const [locationNotice, setLocationNotice] = useState('');
   const [serverQuotaExceeded, setServerQuotaExceeded] = useState(false);
   const [useOsmFallback, setUseOsmFallback] = useState<boolean>(!MAPS_KEY || quotaExceeded);
+  const [leafletReady, setLeafletReady] = useState(false);
 
   const [aiGuideQuery, setAiGuideQuery] = useState('');
   const [aiGuideLoading, setAiGuideLoading] = useState(false);
@@ -283,7 +322,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category]);
 
-  // 1. Initialize / destroy Leaflet instance ONLY when toggling OSM mode
+  // Load the fallback map library only on this page, when OSM mode is actually needed.
   useEffect(() => {
     if (!useOsmFallback) {
       if (leafletMapRef.current) {
@@ -291,53 +330,70 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         leafletMapRef.current = null;
         leafletLayerRef.current = null;
       }
+      setLeafletReady(false);
       return;
     }
-    const L = window.L;
-    if (!L || !leafletContainerRef.current || leafletMapRef.current) return;
 
-    const mapInstance = L.map(leafletContainerRef.current).setView(
-      [camera.center.lat, camera.center.lng],
-      camera.zoom || 12
-    );
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(mapInstance);
+    let cancelled = false;
+    let mapInstance: any = null;
 
-    const layerGroup = L.layerGroup().addTo(mapInstance);
-    leafletMapRef.current = mapInstance;
-    leafletLayerRef.current = layerGroup;
+    void loadLeafletAssets()
+      .then(() => {
+        if (cancelled || !leafletContainerRef.current || leafletMapRef.current) return;
+        const L = window.L;
+        if (!L) return;
 
-    mapInstance.on('moveend', () => {
-      const c = mapInstance.getCenter();
-      const z = mapInstance.getZoom();
-      hasInteractedRef.current = true;
-      setCamera((prev) => {
-        if (
-          Math.abs(prev.center.lat - c.lat) < 0.0002 &&
-          Math.abs(prev.center.lng - c.lng) < 0.0002 &&
-          prev.zoom === z
-        ) {
-          return prev;
-        }
-        return { center: { lat: c.lat, lng: c.lng }, zoom: z };
+        mapInstance = L.map(leafletContainerRef.current).setView(
+          [camera.center.lat, camera.center.lng],
+          camera.zoom || 12
+        );
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors',
+          maxZoom: 19,
+        }).addTo(mapInstance);
+
+        const layerGroup = L.layerGroup().addTo(mapInstance);
+        leafletMapRef.current = mapInstance;
+        leafletLayerRef.current = layerGroup;
+        setLeafletReady(true);
+
+        mapInstance.on('moveend', () => {
+          const c = mapInstance.getCenter();
+          const z = mapInstance.getZoom();
+          hasInteractedRef.current = true;
+          setCamera((prev) => {
+            if (
+              Math.abs(prev.center.lat - c.lat) < 0.0002 &&
+              Math.abs(prev.center.lng - c.lng) < 0.0002 &&
+              prev.zoom === z
+            ) {
+              return prev;
+            }
+            return { center: { lat: c.lat, lng: c.lng }, zoom: z };
+          });
+        });
+
+        window.setTimeout(() => mapInstance?.invalidateSize(), 120);
+      })
+      .catch(() => {
+        if (!cancelled) setError('The fallback map could not be loaded. Please try again.');
       });
-    });
-
-    setTimeout(() => mapInstance.invalidateSize(), 120);
 
     return () => {
-      mapInstance.remove();
-      leafletMapRef.current = null;
-      leafletLayerRef.current = null;
+      cancelled = true;
+      if (mapInstance) mapInstance.remove();
+      if (leafletMapRef.current === mapInstance) {
+        leafletMapRef.current = null;
+        leafletLayerRef.current = null;
+      }
+      setLeafletReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useOsmFallback]);
 
   // 2. Sync programmatic camera jumps to Leaflet ONLY when center/zoom actually differs
   useEffect(() => {
-    if (!useOsmFallback || !leafletMapRef.current) return;
+    if (!useOsmFallback || !leafletReady || !leafletMapRef.current) return;
     const mapInstance = leafletMapRef.current;
     const cur = mapInstance.getCenter();
     const curZoom = mapInstance.getZoom();
@@ -349,11 +405,11 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
     ) {
       mapInstance.setView([camera.center.lat, camera.center.lng], targetZoom);
     }
-  }, [useOsmFallback, camera.center.lat, camera.center.lng, camera.zoom]);
+  }, [useOsmFallback, leafletReady, camera.center.lat, camera.center.lng, camera.zoom]);
 
   // 3. Render Leaflet markers cleanly inside layerGroup without touching map viewport
   useEffect(() => {
-    if (!useOsmFallback || !leafletLayerRef.current) return;
+    if (!useOsmFallback || !leafletReady || !leafletLayerRef.current) return;
     const L = window.L;
     if (!L) return;
     const group = leafletLayerRef.current;
@@ -391,7 +447,7 @@ export default function FindPage({ onNavigate, quotaExceeded = false }: FindPage
         marker.openPopup();
       }
     }
-  }, [useOsmFallback, verifiedMatches, googlePlaces, userLocation, selectedMarker]);
+  }, [useOsmFallback, leafletReady, verifiedMatches, googlePlaces, userLocation, selectedMarker]);
 
   const handleCameraChanged = useCallback((ev: MapCameraChangedEvent) => {
     hasInteractedRef.current = true;
