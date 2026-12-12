@@ -44,7 +44,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
     <AppShell
       currentPath="/laws/"
       onNavigate={onNavigate}
-      titleTop="Ugandan Law"
+      titleTop="Law"
       titleBottom="Library"
       primaryCtaLabel={t.ctaAsk}
       primaryCtaPath="/ask/"
@@ -61,14 +61,14 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               onClick={() => setShowCaseLaw(false)}
               className={`rounded-full px-4 py-2 text-xs font-bold border ${!showCaseLaw ? 'bg-[#5B2A86] text-white border-[#5B2A86]' : 'bg-white text-[#5B2A86] border-[#E4D9F2]'}`}
             >
-              Acts &amp; Statutes
+              Acts
             </button>
             <button
               type="button"
               onClick={() => setShowCaseLaw(true)}
               className={`rounded-full px-4 py-2 text-xs font-bold border ${showCaseLaw ? 'bg-[#5B2A86] text-white border-[#5B2A86]' : 'bg-white text-[#5B2A86] border-[#E4D9F2]'}`}
             >
-              Previous Court Cases
+              Cases
             </button>
           </div>
           {!showCaseLaw && <div className="flex items-center gap-2 rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 w-full sm:w-80">
@@ -77,7 +77,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search laws and topics..."
+              placeholder="Search laws..."
               className="w-full bg-transparent outline-none text-sm"
             />
           </div>}
@@ -87,14 +87,14 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
           <section className="space-y-4">
             <div className="rounded-2xl border border-[#E4D9F2] bg-white p-4 space-y-3">
               <div>
-                <h3 className="font-display text-lg font-bold text-[#1E1A24]">Ugandan Case Law Library</h3>
-                <p className="text-xs text-[#6B6475] mt-1">Cases are grouped by legal issue. Check court hierarchy and later decisions before relying on a case.</p>
+                <h3 className="font-display text-lg font-bold text-[#1E1A24]">Case Law</h3>
+                <p className="text-xs text-[#6B6475] mt-1">Grouped by topic. Check later rulings before relying on a case.</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <input
                   value={caseQuery}
                   onChange={(e) => setCaseQuery(e.target.value)}
-                  placeholder="Search cases or citations..."
+                  placeholder="Search cases..."
                   className="flex-1 min-w-[220px] rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 text-sm outline-none focus:border-[#5B2A86]"
                 />
                 <select
@@ -102,7 +102,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                   onChange={(e) => setCaseCategory(e.target.value as CaseLawCategory | 'all')}
                   className="rounded-xl border border-[#E4D9F2] bg-white px-3 py-2 text-sm"
                 >
-                  <option value="all">All categories</option>
+                  <option value="all">All topics</option>
                   {[...new Set(UGANDA_CASE_LAW.map((item) => item.category))].map((category) => (
                     <option key={category} value={category}>{category}</option>
                   ))}
@@ -118,23 +118,23 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                 <article key={item.id} className="rounded-2xl border border-[#E4D9F2] bg-white p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="rounded-full bg-[#F3EEF9] text-[#5B2A86] px-2.5 py-1 text-[10px] font-bold">{item.category}</span>
-                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${item.authority === 'Binding' ? 'bg-[#EAF6EE] text-[#24643E]' : 'bg-amber-50 text-amber-800'}`}>{item.authority} authority</span>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${item.authority === 'Binding' ? 'bg-[#EAF6EE] text-[#24643E]' : 'bg-amber-50 text-amber-800'}`}>{item.authority}</span>
                   </div>
                   <div>
                     <h4 className="font-display font-bold text-sm text-[#1E1A24]">{item.title}</h4>
                     <p className="text-[11px] text-[#6B6475] mt-1">{item.citation} · {item.court} · {item.date}</p>
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-[#5B2A86]">Principle from the judgment</p>
+                    <p className="text-xs font-bold text-[#5B2A86]">Key principle</p>
                     <p className="text-xs leading-relaxed text-[#4A4453] mt-1">{item.principle}</p>
                   </div>
                   <div className="rounded-xl bg-[#FAF8FD] p-3 space-y-1">
-                    <p className="text-xs font-bold text-[#1E1A24]">How HakiConnect should use it</p>
+                    <p className="text-xs font-bold text-[#1E1A24]">HakiConnect use</p>
                     <p className="text-xs leading-relaxed text-[#4A4453]">{item.howToUse}</p>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[#8A4B16]"><strong>Limit:</strong> {item.limits}</p>
+                  <p className="text-[11px] leading-relaxed text-[#8A4B16]"><strong>Note:</strong> {item.limits}</p>
                   <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B2A86] hover:underline">
-                    <ExternalLink className="w-3.5 h-3.5" /> Read judgment on ULII
+                    <ExternalLink className="w-3.5 h-3.5" /> Read on ULII
                   </a>
                 </article>
               ))}
@@ -167,10 +167,10 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                         active ? 'bg-white/20 text-white' : 'bg-[#F3EEF9] text-[#5B2A86]'
                       }`}
                     >
-                      {topic.pdfPath ? 'PDF Attached' : 'Statutory Guide'}
+                      {topic.pdfPath ? 'PDF' : 'Guide'}
                     </span>
                     <span className={`text-[11px] ${active ? 'text-[#E4D9F2]' : 'text-[#6B6475]'}`}>
-                      Source review recorded {topic.lastVerified}
+                      Reviewed {topic.lastVerified}
                     </span>
                   </div>
                   <div className="mt-2 font-display font-bold text-sm">{topic.shortTitle}</div>
@@ -188,7 +188,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               <div>
                 <div className="flex items-center gap-2 text-xs font-bold text-[#2E7D4F]">
                   <ShieldCheck className="w-4 h-4" />
-                  {selected.amendmentStatus} &middot; Verified {selected.lastVerified}
+                  {selected.amendmentStatus} · {selected.lastVerified}
                 </div>
                 <h3 className="mt-1 font-display text-xl font-bold text-[#1E1A24]">
                   {selected.title}
@@ -206,7 +206,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#5B2A86] text-white px-4 py-2 text-xs font-bold cursor-pointer"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
-                      {previewPdf === selected.pdfPath ? 'Hide PDF Viewer' : 'Read Official PDF'}
+                      {previewPdf === selected.pdfPath ? 'Hide PDF' : 'Read PDF'}
                     </button>
                     <a
                       href={selected.pdfPath}
@@ -215,7 +215,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EEF9] text-[#5B2A86] px-4 py-2 text-xs font-bold"
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      Download PDF
+                      Download
                     </a>
                   </>
                 )}
@@ -226,7 +226,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#E4D9F2] text-[#1E1A24] px-3.5 py-2 text-xs font-semibold hover:border-[#5B2A86]"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  Official legal source
+                  Official source
                 </a>
               </div>
             </div>
@@ -234,7 +234,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
             {previewPdf && (
               <div className="rounded-xl overflow-hidden border-2 border-[#5B2A86]">
                 <div className="bg-[#F3EEF9] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5B2A86] border-b border-[#E4D9F2]">
-                  <span className="font-semibold">Official Statutory PDF Preview</span>
+                  <span className="font-semibold">PDF preview</span>
                   <a
                     href={previewPdf}
                     download
@@ -242,7 +242,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                     rel="noopener noreferrer"
                     className="font-bold underline"
                   >
-                    Open / Download directly if preview is blank
+                    Open PDF
                   </a>
                 </div>
                 <iframe
@@ -257,12 +257,12 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
             {(selected.id === 'constitution-1995' || selected.id === 'bail-guidelines-2022') && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-[#F3EEF9] p-4 rounded-2xl border border-[#E4D9F2]">
                 <div className="bg-white rounded-xl p-3.5 border border-[#E4D9F2] text-xs space-y-1">
-                  <div className="font-bold text-[#2E7D4F]">Police Bond (Free at Police Station)</div>
+                  <div className="font-bold text-[#2E7D4F]">Police bond · Free</div>
                   <p>{POLICE_BOND_VS_COURT_BAIL.policeBond.cost}</p>
                   <p className="text-[#4A4453]">{POLICE_BOND_VS_COURT_BAIL.policeBond.requirements}</p>
                 </div>
                 <div className="bg-white rounded-xl p-3.5 border border-[#E4D9F2] text-xs space-y-1">
-                  <div className="font-bold text-[#5B2A86]">Court Bail (In Court After Charge)</div>
+                  <div className="font-bold text-[#5B2A86]">Court bail</div>
                   <p>{POLICE_BOND_VS_COURT_BAIL.courtBail.requirements}</p>
                 </div>
               </div>
@@ -270,7 +270,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
 
             <div className="space-y-3">
               <h4 className="font-display font-bold text-sm text-[#5B2A86]">
-                Key Articles &amp; Sections in Plain Language
+                Key sections
               </h4>
               {selected.keyProvisions.map((kp, idx) => (
                 <div
@@ -288,7 +288,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               <div className="rounded-xl bg-[#EAF6EE]/60 border border-[#2E7D4F]/25 p-4 space-y-2">
                 <div className="font-display font-bold text-xs text-[#2E7D4F] flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
-                  Practical Next Steps &amp; Documents
+                  Next steps
                 </div>
                 <ul className="list-disc pl-4 space-y-1 text-xs text-[#1E1A24]">
                   {selected.practicalNextSteps.map((s, i) => (
@@ -305,7 +305,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
               <div className="rounded-xl bg-[#FDECEC]/60 border border-[#8A1F11]/20 p-4 space-y-2">
                 <div className="font-display font-bold text-xs text-[#8A1F11] flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4" />
-                  Urgent Warnings &amp; Deadlines
+                  Warnings &amp; deadlines
                 </div>
                 <ul className="list-disc pl-4 space-y-1 text-xs text-[#1E1A24]">
                   {selected.urgentWarnings.map((w, i) => (
