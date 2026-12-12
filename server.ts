@@ -575,8 +575,9 @@ function buildAlternatingContents(
   currentParts: Array<Record<string, unknown>>
 ): Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> {
   const normalized: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }> = [];
-  for (const turn of history.slice(-8)) {
-    const text = String(turn.text ?? '').trim().slice(0, 6000);
+  // A compact recent window reduces prompt prefill latency without losing conversational context.
+  for (const turn of history.slice(-6)) {
+    const text = String(turn.text ?? '').trim().slice(0, 3200);
     if (!text) continue;
     const role: 'user' | 'model' = turn.role === 'user' ? 'user' : 'model';
     if (normalized.length === 0 && role === 'model') continue;
@@ -597,9 +598,9 @@ function buildAlternatingContents(
 }
 
 function shouldUseMapsGrounding(question: string): boolean {
-  return /\b(near|nearest|closest|where|location|map|directions|police station|police post|magistrate|high court|court|fida|laspnet|legal aid|justice centre|lc1|pswo|probation|hospital|shelter|office|clinic|kampala|wakiso|entebbe|mukono|jinja|mbale|soroti|lira|gulu|arua|mbarara|fort portal|masaka|hoima|kabale|tororo)\b/i.test(
-    question
-  );
+  // Maps grounding adds latency. Use it only for explicit place-finding or navigation requests,
+  // not ordinary legal questions that happen to mention a court, police station, or district.
+  return /\b(near me|nearby|closest|nearest|find (?:a|the|me)\s+(?:lawyer|advocate|legal aid|police station|police post|court|magistrate|hospital|shelter|clinic|office)|where can i find|where is the (?:nearest|closest|local)|directions? to|route to|navigate to|address of|phone number for|contact details for|map of)\b/i.test(question);
 }
 
 async function generateWithGeminiResilience(params: {
@@ -694,9 +695,9 @@ async function generateWithGeminiStreaming(params: {
   // Start with a fast Flash model and only fall back when the first model fails
   // before producing output. Never replay partial output or add artificial retry delays.
   const attempts: Array<{ model: string; thinking: boolean }> = [
-    { model: 'gemini-3.8-flash', thinking: false },
-    { model: 'gemini-4-hydrogen', thinking: true },
+    { model: 'gemini-3.8-flash', thinking: true },
     { model: 'gemini-3.5-flash-lite', thinking: false },
+    { model: 'gemini-4-hydrogen', thinking: true },
   ];
   let lastErr: unknown;
 
