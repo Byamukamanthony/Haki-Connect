@@ -244,7 +244,7 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
       primaryCtaPath="/directory/"
     >
       {user?.role !== 'admin' ? (
-        <section className="rounded-2xl bg-white border border-[#8A1F11]/30 p-6 max-w-xl space-y-3">
+        <section className="rounded-2xl bg-white border border-[#8A1F11]/30 p-4 max-w-xl space-y-3">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-[#8A1F11]">
             <ShieldAlert className="w-4 h-4" />
             Administrator Access Required
@@ -262,11 +262,11 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
           </button>
         </section>
       ) : loading ? (
-        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-6 text-sm text-[#6B6475]">
+        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-sm text-[#6B6475]">
           Loading administration metrics...
         </div>
       ) : !data ? (
-        <div className="rounded-2xl bg-white border border-[#8A1F11]/30 p-6 space-y-3">
+        <div className="rounded-2xl bg-white border border-[#8A1F11]/30 p-4 space-y-3">
           <div className="text-xs font-semibold text-[#8A1F11]">
             {errorMsg || 'Unable to load administration console.'}
           </div>
@@ -279,7 +279,7 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
           </button>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {feedback && (
             <div className="rounded-2xl bg-[#E8F5EE] border border-[#2E7D4F]/30 text-[#2E7D4F] p-3.5 text-xs font-semibold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4" />
@@ -457,7 +457,7 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
           )}
 
           {activeTab === 'institutions' && (
-            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-5 space-y-4">
+            <section className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-4">
               <h3 className="font-display font-bold text-base">
                 Add Verified Police Station, LC Office, Court, or Legal Aid Clinic
               </h3>
@@ -546,7 +546,7 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
           {activeTab === 'reports' && (
             <section className="space-y-2.5">
               {data.errorReports.length === 0 ? (
-                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-5 text-xs text-[#6B6475]">
+                <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   No error reports submitted yet.
                 </div>
               ) : (
