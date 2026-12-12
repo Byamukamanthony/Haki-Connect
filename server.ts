@@ -517,15 +517,15 @@ function buildUgandanLegalSystemPrompt(language: string, question: string): stri
       'For arrest or detention, prioritize the 48-hour court-production rule, reasons for arrest, access to a lawyer and family/doctor, free Police Bond, and how to seek Court Bail. Explain remand deadlines only when relevant to the question.',
       'For immediate danger, put emergency action first: Uganda Police 999 / 112; child-protection and GBV helpline 116; FIDA Uganda 0800 111 511.',
       'Cite relevant legal provisions only when supported by the supplied text or a current authoritative source. Distinguish binding law from practice directions, case law, and general guidance. End with a brief note that this is general legal information, not formal advice from an advocate.',
-    ].join('\\n\\n');
+    ].join('\n\n');
     legalPromptCache.set(language, basePrompt);
   }
 
   const selected = getRelevantLegalTopics(question);
   const corpusSummary = selected.map((topic) =>
     `- ${topic.title} (${topic.actCitation}): ${topic.keyProvisions.slice(0, 5).map((item) => `${item.section}: ${item.plainEnglish}`).join(' | ')}`
-  ).join('\\n');
-  return `${basePrompt}\\n\\nRELEVANT UGANDAN LEGAL RESEARCH REFERENCES (check current source text before relying on a proposition):\\n${corpusSummary}`;
+  ).join('\n');
+  return `${basePrompt}\n\nRELEVANT UGANDAN LEGAL RESEARCH REFERENCES (check current source text before relying on a proposition):\n${corpusSummary}`;
 }
 function linkGuestCasesToUser(db: Database, guestToken: string | undefined, userId: string): boolean {
   if (!guestToken) return false;
