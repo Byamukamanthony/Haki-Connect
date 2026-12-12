@@ -107,10 +107,10 @@ export default function HomePage({ onNavigate }: HomePageProps) {
       )}
 
       <AppShell currentPath="/" onNavigate={onNavigate}>
-        <div className="mx-auto max-w-[920px] space-y-6 sm:space-y-8 py-1 sm:py-2">
+        <div className="mx-auto max-w-[920px] space-y-5 sm:space-y-6 py-1 sm:py-2">
           {/* 1. Spacious Display Greeting */}
           <section className="space-y-1 px-1">
-            <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08] text-[#1E1A24]">
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight leading-[1.08] text-[#1E1A24]">
               {greeting}
               {firstName ? (
                 <>
@@ -129,9 +129,9 @@ export default function HomePage({ onNavigate }: HomePageProps) {
           </section>
 
           {/* 2. Signature Bento Grid — Law-First Visual + 50% Fewer Words */}
-          <section className="grid grid-cols-1 md:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
+          <section className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
             {/* CSS selector 1: Constitutional Arrest & Bail Visual Card (Replaces map route with Scales & 48h Law Graphic) */}
-            <div className="md:col-span-6 rounded-[28px] bg-[#1E1A24] text-white p-5 sm:p-6 flex flex-col justify-between min-h-[215px] sm:min-h-[270px] relative overflow-hidden">
+            <div className="md:col-span-6 rounded-2xl bg-white text-[#25242A] border border-[#E8E7E3] p-5 sm:p-6 flex flex-col justify-between min-h-[215px] sm:min-h-[270px] relative overflow-hidden">
               {/* Law-native backdrop: subtle radial halo + constitutional scales & 48h beacon */}
               <svg
                 aria-hidden="true"
@@ -146,7 +146,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 </defs>
                 <rect width="400" height="260" fill="url(#lawGlow)" />
                 {/* Architectural legal scales motif (top-right, calm low-contrast watermark) */}
-                <g transform="translate(275, 42)" stroke="#C9B6E4" strokeOpacity="0.32" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                <g transform="translate(275, 42)" stroke="#68458A" strokeOpacity="0.12" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="40" y1="8" x2="40" y2="86" />
                   <line x1="18" y1="86" x2="62" y2="86" />
                   <line x1="6" y1="26" x2="74" y2="26" />
@@ -156,7 +156,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 </g>
               </svg>
 
-              <div className="relative flex items-center justify-between text-xs text-[#C9B6E4] font-medium">
+              <div className="relative flex items-center justify-between text-xs text-[#68458A] font-medium">
                 <span>Constitution Art. 23</span>
                 <span className="inline-flex items-center gap-1.5 text-white">
                   <span className="w-2 h-2 rounded-full bg-[#A87FE0]" />
@@ -169,7 +169,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                   <h2 className="font-display text-2xl sm:text-[26px] font-bold leading-tight">
                     Arrest &amp; Bail
                   </h2>
-                  <p className="mt-1 text-xs text-[#E4D9F2]/85">
+                  <p className="mt-1 text-xs text-[#74717A]">
                     48h court rule · Free Police Bond
                   </p>
                 </div>
@@ -191,17 +191,17 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('/ask/')}
-                className="w-full text-left rounded-[26px] bg-[#5B2A86] hover:bg-[#451E68] text-white p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                className="w-full text-left rounded-2xl bg-[#F1ECF4] hover:bg-[#EAE2F0] text-[#25242A] border border-[#E6DDEB] p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
               >
                 <div>
                   <div className="font-display text-xl sm:text-2xl font-bold tracking-tight">
                     {t.ctaAsk}
                   </div>
-                  <div className="mt-0.5 text-xs text-[#E4D9F2]">
+                  <div className="mt-0.5 text-xs text-[#74717A]">
                     EN · Luganda · Kiswahili
                   </div>
                 </div>
-                <span className="w-10 h-10 rounded-full bg-[#1E1A24] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <span className="w-9 h-9 rounded-full bg-[#68458A] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
                   <ArrowRight className="w-4 h-4" />
                 </span>
               </button>
@@ -210,7 +210,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('/directory/')}
-                  className="text-left rounded-[24px] bg-[#EDE5F8] hover:bg-[#E4D9F2] text-[#1E1A24] p-4 sm:p-5 flex flex-col justify-between transition-colors cursor-pointer"
+                  className="text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#1E1A24] p-4 sm:p-5 flex flex-col justify-between transition-colors cursor-pointer"
                 >
                   <span className="text-xs text-[#6B6475]">Legal aid</span>
                   <div className="pt-2">
@@ -224,9 +224,9 @@ export default function HomePage({ onNavigate }: HomePageProps) {
                 <button
                   type="button"
                   onClick={() => onNavigate('/find/')}
-                  className="text-left rounded-[24px] bg-[#1E1A24] hover:bg-[#2B2534] text-white p-4 sm:p-5 flex flex-col justify-between transition-colors cursor-pointer"
+                  className="text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#25242A] p-4 sm:p-5 flex flex-col justify-between transition-colors cursor-pointer"
                 >
-                  <span className="text-xs text-[#C9B6E4]">Police &amp; LC</span>
+                  <span className="text-xs text-[#68458A]">Police &amp; LC</span>
                   <div className="pt-2">
                     <div className="font-display text-2xl sm:text-4xl font-extrabold text-[#C9B6E4]">
                       999
@@ -258,13 +258,13 @@ export default function HomePage({ onNavigate }: HomePageProps) {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {(showAllSituations ? t.situations : visibleSituations.slice(0, 3)).map((sit) => (
                 <button
                   key={sit.id}
                   type="button"
                   onClick={() => launchSituation(sit.id, sit.label)}
-                  className="text-left rounded-2xl bg-white hover:bg-[#F3EEF9]/70 px-4 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer shadow-[0_1px_2px_rgba(30,26,36,0.04)]"
+                  className="text-left rounded-xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer shadow-[0_1px_2px_rgba(30,26,36,0.04)]"
                 >
                   <div className="min-w-0">
                     <div className="text-[11px] text-[#6B6475] truncate">{sit.category}</div>
@@ -278,55 +278,7 @@ export default function HomePage({ onNavigate }: HomePageProps) {
             </div>
           </section>
 
-          {/* 4. Essential Services Strip (Ultra-Concise 2-Word Labels — 50% Fewer Words) */}
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {[
-              {
-                title: t.nav.support,
-                sub: 'Family pathways',
-                icon: HeartHandshake,
-                path: '/support/',
-              },
-              {
-                title: t.nav.report,
-                sub: 'LC1 & Police',
-                icon: FileWarning,
-                path: '/report/',
-              },
-              {
-                title: t.nav.laws,
-                sub: '6 Uganda PDFs',
-                icon: BookOpen,
-                path: '/laws/',
-              },
-              {
-                title: t.nav.find,
-                sub: 'Stations & Courts',
-                icon: MapPin,
-                path: '/find/',
-              },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.path}
-                  type="button"
-                  onClick={() => onNavigate(item.path)}
-                  className="text-left rounded-2xl bg-white hover:bg-[#F3EEF9] p-3.5 sm:p-4 transition-colors cursor-pointer shadow-[0_1px_2px_rgba(30,26,36,0.04)]"
-                >
-                  <div className="w-8 h-8 rounded-full bg-[#F3EEF9] text-[#5B2A86] flex items-center justify-center mb-2">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="font-display font-bold text-xs sm:text-sm text-[#1E1A24] truncate">
-                    {item.title}
-                  </div>
-                  <div className="text-[11px] sm:text-xs text-[#6B6475] mt-0.5 truncate">
-                    {item.sub}
-                  </div>
-                </button>
-              );
-            })}
-          </section>
+</section>
         </div>
       </AppShell>
     </>
