@@ -263,7 +263,13 @@ export default function AskPage({ onNavigate }: AskPageProps) {
       formData.append('question', trimmed);
       formData.append('language', askLang);
       formData.append('conversationId', conversationId);
-      formData.append('history', JSON.stringify(prevMessages));
+      // Keep the request compact on long chats; the latest turns carry the useful context.
+      const recentHistory = prevMessages.slice(-6).map((message) => ({
+        role: message.role,
+        text: String(message.text || '').slice(-3200),
+        ...(message.fileName ? { fileName: message.fileName } : {}),
+      }));
+      formData.append('history', JSON.stringify(recentHistory));
       if (user?.district) {
         formData.append('district', user.district);
         const dc = UGANDA_DISTRICT_COORDS[user.district];
