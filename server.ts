@@ -1404,7 +1404,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         latLng,
         useMapsGrounding: useMaps,
         onChunk: (chunk) => {
-          if (!res.destroyed) res.write(`event: delta\\ndata: ${JSON.stringify({ text: chunk })}\\n\\n`);
+          if (!res.destroyed) res.write(`event: delta\ndata: ${JSON.stringify({ text: chunk })}\\n\\n`);
         },
       });
 
@@ -1504,7 +1504,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       }
 
       if (!res.destroyed) {
-        res.write(`event: done\\ndata: ${JSON.stringify({ answer, citations, mapLinks, crisisAlert, conversationId })}\\n\\n`);
+        res.write(`event: done\ndata: ${JSON.stringify({ answer, citations, mapLinks, crisisAlert, conversationId })}\\n\\n`);
         res.end();
       }
     } catch (err) {
@@ -1525,7 +1525,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       const errorMessage = `Could not reach HakiConnect AI right now (${message}). Please try again.`;
       if (res.headersSent) {
         if (!res.destroyed) {
-          res.write(`event: error\\ndata: ${JSON.stringify({ error: errorMessage })}\\n\\n`);
+          res.write(`event: error\ndata: ${JSON.stringify({ error: errorMessage })}\\n\\n`);
           res.end();
         }
       } else {
