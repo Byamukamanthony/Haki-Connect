@@ -1598,6 +1598,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     const officeHours = sanitizeText(req.body?.officeHours, 120) || 'Mon–Fri 8:30 AM – 5:00 PM';
     const bio = sanitizeText(req.body?.bio, 1200);
     const ulsRollNumber = sanitizeText(req.body?.ulsRollNumber, 60);
+    const parentProviderId = sanitizeText(req.body?.parentProviderId, 128);
 
     if (!name || !district || specialties.length === 0) {
       res.status(400).json({ error: 'Please provide name, district, and at least one legal specialty.' });
@@ -1605,10 +1606,22 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     }
 
     const db = readDb();
+    let parentProvider: LegalProvider | undefined;
+    if (parentProviderId) {
+      parentProvider = db.providers.find(
+        (p) => p.id === parentProviderId && p.ownerUserId === user.id &&
+          (p.providerType === 'law_firm' || p.providerType === 'legal_aid_org')
+      );
+      if (!parentProvider || providerType !== 'lawyer') {
+        res.status(403).json({ error: 'A lawyer can only be added to a law firm or legal-aid organisation that you manage.' });
+        return;
+      }
+    }
     // NEVER auto-verify upon registration!
     const provider: LegalProvider = {
       id: `prov-${crypto.randomUUID().slice(0, 8)}`,
       ownerUserId: user.id,
+      ...(parentProvider ? { parentProviderId: parentProvider.id } : {}),
       name,
       providerType,
       district,
