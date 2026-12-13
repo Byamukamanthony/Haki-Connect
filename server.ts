@@ -1479,7 +1479,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     res.json({ cases });
   });
 
-  app.post('/api/report', (req, res) => {
+  app.post('/api/report', async (req, res) => {
     const lat = sanitizeText(req.body?.lat, 40);
     const lng = sanitizeText(req.body?.lng, 40);
     const place = sanitizeText(req.body?.place, 200);
@@ -1524,6 +1524,98 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       createdAt: new Date().toISOString(),
     };
 
+    const apiUser = await getFirebaseApiUser(req).catch(() => null);
+    const caseOwnerId = apiUser?.id || user?.id || null;
+    const district = Object.keys(UGANDA_DISTRICT_COORDS).find((name) =>
+      place.toLowerCase().includes(name.toLowerCase())
+    ) || user?.district || 'Not specified';
+    const urgency = disputeType === 'Violence' ? 'Urgent' : 'Standard';
+    const matchingSpecialties: string[] =
+      disputeType === 'Land' ? ['Land and property law', 'Human rights'] :
+      disputeType === 'Family' ? ['Family law', "Children's rights"] :
+      disputeType === 'Violence' ? ['Domestic violence', 'Criminal law', 'Human rights'] :
+      disputeType === 'Work' ? ['Employment law'] :
+      disputeType === 'Theft' ? ['Criminal law'] : ['Civil litigation'];
+
+    // Store the complete report privately and a separate, non-identifying summary for the lawyer pool.
+    // Exact coordinates, phone number and narrative are never placed in the shared pool listing.
+    try {
+      await firestoreSetDocument('caseRecords', newCase.id, {
+        id: newCase.id,
+        caseNumber: newCase.caseNumber,
+        userId: caseOwnerId || '',
+        guestToken: caseOwnerId ? '' : guestToken,
+        lat: newCase.lat,
+        lng: newCase.lng,
+        place: newCase.place,
+        district,
+        disputeType: newCase.disputeType,
+        description: newCase.description,
+        phone: newCase.phone,
+        councilLevel: newCase.councilLevel,
+        status: newCase.status,
+        createdAt: newCase.createdAt,
+        poolStatus: 'Open',
+        urgency,
+        poolSummary: 'A ' + disputeType.toLowerCase() + ' matter has been reported in ' + district +
+          '. The submitter’s identity, contact details, exact location and full account remain private unless they separately consent to share them.',
+        matchingSpecialties,
+        claimedByProviderId: '',
+        claimedByUserId: '',
+        claimedAt: '',
+      });
+      if (caseOwnerId) {
+        await firestoreSetDocument('cases', newCase.id, {
+          id: newCase.id,
+          userId: caseOwnerId,
+          caseNumber: newCase.caseNumber,
+          disputeType: newCase.disputeType,
+          place: newCase.place,
+          councilLevel: newCase.councilLevel,
+          status: newCase.status,
+          createdAt: newCase.createdAt,
+        }).catch(() => undefined);
+      }
+
+      const allProviders = await firestoreQuery('providers', [], 500);
+      const notifiedOwners = new Set<string>();
+      for (const provider of allProviders) {
+        if (
+          provider.providerType !== 'lawyer' ||
+          provider.verificationStatus !== 'Verified' ||
+          provider.isDemo === true ||
+          !provider.ownerUserId ||
+          !Array.isArray(provider.specialties) ||
+          !provider.specialties.some((item: string) => matchingSpecialties.includes(item))
+        ) continue;
+        const ownerIds = [provider.ownerUserId];
+        if (provider.parentProviderId) {
+          const parent = await firestoreGetDocument('providers', String(provider.parentProviderId));
+          if (parent?.data?.ownerUserId) ownerIds.push(parent.data.ownerUserId);
+        }
+        for (const ownerId of ownerIds) {
+          if (!ownerId || notifiedOwners.has(ownerId)) continue;
+          notifiedOwners.add(ownerId);
+          const notificationId = crypto.randomUUID();
+          await firestoreSetDocument('users/' + ownerId + '/notifications', notificationId, {
+            id: notificationId,
+            userId: ownerId,
+            title: 'New case matches your practice area',
+            body: 'A new anonymised ' + disputeType.toLowerCase() + ' case is available in ' + district + '. Open the Case Pool to review it.',
+            read: false,
+            linkPath: '/portal/?tab=case-pool',
+            createdAt: newCase.createdAt,
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Secure case-pool persistence failed:', error);
+      res.status(503).json({
+        error: 'We could not securely save your report to the case system. Please try again; your report has not been marked as submitted.',
+      });
+      return;
+    }
+
     db.cases.push(newCase);
     if (user) {
       addNotification(
@@ -1536,7 +1628,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     }
     writeDb(db);
 
-    res.json({ caseItem: newCase });
+    res.json({ caseItem: newCase, addedToLawyerPool: true });
   });
 
   app.delete('/api/cases/:id', (req, res) => {
@@ -1558,6 +1650,132 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     db.cases = db.cases.filter((c) => c.id !== req.params.id);
     writeDb(db);
     res.json({ ok: true });
+  });
+
+  // ==================== VERIFIED LAWYER CASE POOL ====================
+  app.get('/api/case-pool', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Please sign in again to access the lawyer case pool.' });
+        return;
+      }
+      const ownedProfiles = await firestoreQuery('providers', [{ field: 'ownerUserId', value: user.id }], 100);
+      const verifiedLawyers = ownedProfiles.filter((provider) =>
+        provider.providerType === 'lawyer' &&
+        provider.verificationStatus === 'Verified' &&
+        provider.isDemo !== true &&
+        Array.isArray(provider.specialties)
+      );
+      if (verifiedLawyers.length === 0) {
+        res.status(403).json({ error: 'The Case Pool is available to lawyers with a verified HakiConnect profile and active account.' });
+        return;
+      }
+      const specialties = new Set(verifiedLawyers.flatMap((provider) => provider.specialties as string[]));
+      const cases = await firestoreQuery('caseRecords', [], 500);
+      const visible = cases
+        .filter((item) =>
+          (item.poolStatus === 'Open' || item.claimedByUserId === user.id) &&
+          Array.isArray(item.matchingSpecialties) &&
+          item.matchingSpecialties.some((specialty: string) => specialties.has(specialty))
+        )
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .slice(0, 100)
+        .map((item) => ({
+          id: item.id,
+          caseNumber: item.caseNumber,
+          disputeType: item.disputeType,
+          district: item.district,
+          urgency: item.urgency,
+          summary: item.poolSummary,
+          status: item.poolStatus,
+          createdAt: item.createdAt,
+          claimedByProviderId: item.claimedByProviderId || '',
+        }));
+      res.json({ cases: visible, verifiedProfiles: verifiedLawyers.map((p) => ({ id: p.id, name: p.name, specialties: p.specialties, parentProviderId: p.parentProviderId || '' })) });
+    } catch (error) {
+      console.error('Case pool load failed:', error);
+      res.status(503).json({ error: 'The secure case pool is temporarily unavailable. Please refresh shortly.' });
+    }
+  });
+
+  app.post('/api/case-pool/:id/claim', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Please sign in again before requesting a case.' });
+        return;
+      }
+      const providerId = sanitizeText(req.body?.providerId, 128);
+      const providerDoc = await firestoreGetDocument('providers', providerId);
+      const provider = providerDoc?.data;
+      if (
+        !provider ||
+        provider.ownerUserId !== user.id ||
+        provider.providerType !== 'lawyer' ||
+        provider.verificationStatus !== 'Verified' ||
+        provider.isDemo === true
+      ) {
+        res.status(403).json({ error: 'Only the owner of a verified, non-demo lawyer profile can request this case.' });
+        return;
+      }
+      const caseDoc = await firestoreGetDocument('caseRecords', req.params.id);
+      if (!caseDoc) {
+        res.status(404).json({ error: 'Case not found.' });
+        return;
+      }
+      const record = caseDoc.data;
+      if (record.poolStatus !== 'Open') {
+        res.status(409).json({ error: 'Another lawyer has already requested this case. It is no longer available.' });
+        return;
+      }
+      if (!Array.isArray(record.matchingSpecialties) || !record.matchingSpecialties.some((s: string) => provider.specialties?.includes(s))) {
+        res.status(403).json({ error: 'This case does not match the selected lawyer profile’s registered practice areas.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      const updated = {
+        ...record,
+        poolStatus: 'Awaiting citizen consent',
+        claimedByProviderId: provider.id,
+        claimedByProviderName: provider.name,
+        claimedByUserId: user.id,
+        claimedAt: now,
+      };
+      try {
+        await firestoreSetDocument('caseRecords', req.params.id, updated, caseDoc.updateTime);
+      } catch {
+        res.status(409).json({ error: 'Another lawyer has just requested this case. Refresh the Case Pool.' });
+        return;
+      }
+
+      const notificationId = crypto.randomUUID();
+      await firestoreSetDocument('users/' + user.id + '/notifications', notificationId, {
+        id: notificationId,
+        userId: user.id,
+        title: 'Case request recorded',
+        body: 'Your request for ' + record.caseNumber + ' is recorded. The submitter must consent before any identifying information is shared.',
+        read: false,
+        linkPath: '/portal/?tab=case-pool',
+        createdAt: now,
+      });
+      if (record.userId) {
+        const citizenNotificationId = crypto.randomUUID();
+        await firestoreSetDocument('users/' + record.userId + '/notifications', citizenNotificationId, {
+          id: citizenNotificationId,
+          userId: record.userId,
+          title: 'A verified lawyer is interested in your case',
+          body: provider.name + ' has requested to assist with case ' + record.caseNumber + '. Your contact details and full report remain private until you approve sharing.',
+          read: false,
+          linkPath: '/account/cases/',
+          createdAt: now,
+        });
+      }
+      res.json({ ok: true, status: 'Awaiting citizen consent', caseNumber: record.caseNumber });
+    } catch (error) {
+      console.error('Case claim failed:', error);
+      res.status(503).json({ error: 'We could not record this case request. Please try again.' });
+    }
   });
 
   // ==================== LEGAL KNOWLEDGE & ARREST GUIDE ====================
