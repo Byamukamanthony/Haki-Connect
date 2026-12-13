@@ -102,6 +102,7 @@ export interface ProviderRecommendation {
   parentProviderName?: string;
   contactPerson?: string;
   referralNotes?: string;
+  canReceivePlatformReferrals: boolean;
   verificationStatus: VerificationStatus;
 }
 
@@ -112,6 +113,7 @@ export interface LegalProvider {
   parentProviderId?: string;
   parentProviderName?: string;
   contactPerson?: string;
+  canReceivePlatformReferrals?: boolean;
   /** Demo records are fictional and must never accept referrals or be shown as real contacts. */
   isDemo?: boolean;
   /** Publicly confirmed districts served by this provider, where known. */
