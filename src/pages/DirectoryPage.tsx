@@ -117,6 +117,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   }, [user]);
 
   const toggleSave = async (prov: LegalProvider) => {
+    if (prov.isDemo) return;
     if (!user) {
       onNavigate('/account/login/');
       return;
@@ -155,6 +156,10 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   };
 
   const openReferralModal = (prov: LegalProvider) => {
+    if (prov.isDemo) {
+      setSelectedProfile(prov);
+      return;
+    }
     if (!user) {
       onNavigate('/account/login/');
       return;
@@ -165,6 +170,18 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
     setCreatedReferral(null);
     setErrorMsg('');
   };
+
+  useEffect(() => {
+    const providerId = new URLSearchParams(window.location.search).get('providerId');
+    if (!providerId || loading || providers.length === 0) return;
+    const target = providers.find((provider) => provider.id === providerId);
+    if (!target) return;
+    window.history.replaceState({}, '', '/directory/');
+    if (user) openReferralModal(target);
+    else setSelectedProfile(target);
+    // The query parameter is consumed once so ordinary filter changes do not reopen the modal.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providers, loading, user?.id]);
 
   const submitReferral = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -197,6 +214,18 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
       setRefSending(false);
     }
   };
+
+  const groupedProviders = providers
+    .filter((provider) => provider.providerType !== 'lawyer')
+    .flatMap((organisation) => [
+      organisation,
+      ...providers.filter((provider) => provider.parentProviderId === organisation.id),
+    ]);
+  const groupedIds = new Set(groupedProviders.map((provider) => provider.id));
+  const directoryProviders = [
+    ...groupedProviders,
+    ...providers.filter((provider) => !groupedIds.has(provider.id)),
+  ];
 
   return (
     <AppShell currentPath="/directory/" onNavigate={onNavigate}>
@@ -315,16 +344,16 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               No matches found.
             </p>
             <p className="text-xs text-[#6B6475]">
-              Call LASPNET toll-free on{' '}
-              <a href="tel:0800100155" className="font-bold text-[#5B2A86] underline">
-                0800 100 155
+              Call LASPNET on{' '}
+              <a href="tel:+256393513733" className="font-bold text-[#5B2A86] underline">
+                +256 393 513733
               </a>{' '}
               or reset filters.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {providers.map((p) => {
+            {directoryProviders.map((p) => {
               const saved = savedIds.has(p.id);
               const typeText =
                 p.providerType === 'legal_aid_org'
@@ -343,6 +372,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                         <div className="text-xs text-[#6B6475]">
                           {typeText}
                           {p.offersLegalAid ? ' · Legal aid' : ''}
+                          {p.isDemo ? ' · DEMO ONLY' : ''}
                         </div>
                         <h3 className="mt-0.5 font-display font-bold text-base sm:text-lg text-[#1E1A24]">
                           {p.name}
@@ -351,6 +381,12 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                       <StatusLabel status={p.verificationStatus} />
                     </div>
 
+                    {p.parentProviderName && (
+                      <p className="text-[11px] font-semibold text-[#5B2A86]">Member of {p.parentProviderName}</p>
+                    )}
+                    {p.isDemo && (
+                      <p className="text-[11px] font-semibold text-amber-800">Fictional sample profile — not a real advocate or contact.</p>
+                    )}
                     <div className="text-xs text-[#6B6475] flex flex-wrap gap-x-4 gap-y-1">
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5 text-[#5B2A86]" />
@@ -372,14 +408,18 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                   </div>
 
                   <div className="flex items-center gap-2 pt-3 border-t border-[#F3EEF9]">
-                    <button
-                      type="button"
-                      onClick={() => openReferralModal(p)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      {t.requestReferral}
-                    </button>
+                    {!p.isDemo ? (
+                      <button
+                        type="button"
+                        onClick={() => openReferralModal(p)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        {t.requestReferral}
+                      </button>
+                    ) : (
+                      <span className="text-[11px] font-bold text-amber-800">Demo — no referrals</span>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSelectedProfile(p)}
@@ -387,7 +427,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                     >
                       Details
                     </button>
-                    <button
+                    {!p.isDemo && <button
                       type="button"
                       onClick={() => void toggleSave(p)}
                       title={saved ? t.savedProvider : t.saveProvider}
@@ -398,7 +438,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                       }`}
                     >
                       {saved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-                    </button>
+                    </button>}
                   </div>
                 </article>
               );
@@ -434,6 +474,14 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               </button>
             </div>
             <p className="text-sm text-[#4A4453]">{selectedProfile.bio}</p>
+            {selectedProfile.parentProviderName && (
+              <p className="text-xs font-semibold text-[#5B2A86]">Member of {selectedProfile.parentProviderName}</p>
+            )}
+            {selectedProfile.isDemo && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                DEMO ONLY — this is a fictional sample profile. It is not a real advocate, has no live contact details and cannot receive referrals.
+              </div>
+            )}
             <div className="space-y-2 text-xs bg-[#FAF8FD] p-4 rounded-2xl">
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-[#5B2A86]" />
@@ -480,19 +528,21 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               </div>
             </div>
             <p className="text-xs text-[#6B6475]">{selectedProfile.verificationSourceNote}</p>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = selectedProfile;
-                  setSelectedProfile(null);
-                  openReferralModal(target);
-                }}
-                className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
-              >
-                {t.requestReferral}
-              </button>
-            </div>
+            {!selectedProfile.isDemo && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedProfile;
+                    setSelectedProfile(null);
+                    openReferralModal(target);
+                  }}
+                  className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
+                >
+                  {t.requestReferral}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -531,7 +581,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               <div className="space-y-3">
                 <div className="rounded-2xl bg-[#EAF6EE] p-4 text-xs text-[#1E1A24] space-y-2">
                   <div className="font-bold text-[#2E7D4F] text-sm">
-                    Referral Submitted — {createdReferral.id}
+                    Referral request recorded — {createdReferral.id}
                   </div>
                   <p className="leading-relaxed">{createdReferral.instructions}</p>
                 </div>
