@@ -533,7 +533,20 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             </div>
             <p className="text-xs text-[#6B6475]">{selectedProfile.verificationSourceNote}</p>
             {!selectedProfile.isDemo && selectedProfile.canReceivePlatformReferrals ? (
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                {selectedProfile.providerType === 'lawyer' && selectedProfile.verificationStatus === 'Verified' && selectedProfile.ownerUserId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedProfile;
+                      setSelectedProfile(null);
+                      onNavigate('/messages/?recipientType=lawyer&recipientId=' + encodeURIComponent(target.id));
+                    }}
+                    className="rounded-full border border-[#5B2A86] px-5 py-2.5 text-xs font-bold text-[#5B2A86] cursor-pointer"
+                  >
+                    Message lawyer
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
