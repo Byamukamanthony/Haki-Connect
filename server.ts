@@ -1652,8 +1652,12 @@ async function createApp(options: { serverless?: boolean } = {}) {
     const verifiedOnly = req.query?.verifiedOnly === 'true';
 
     const db = readDb();
+    const providerById = new Map(db.providers.map((provider) => [provider.id, provider]));
     let list = db.providers.map((p) => ({
       ...p,
+      ...(p.parentProviderId && providerById.has(p.parentProviderId)
+        ? { parentProviderName: providerById.get(p.parentProviderId)?.name }
+        : {}),
       // Ensure private storage fields are never leaked
       certificateStorageName: undefined,
     }));
@@ -1665,6 +1669,7 @@ async function createApp(options: { serverless?: boolean } = {}) {
           p.district.toLowerCase().includes(q) ||
           p.town.toLowerCase().includes(q) ||
           p.bio.toLowerCase().includes(q) ||
+          (p.parentProviderName || '').toLowerCase().includes(q) ||
           p.specialties.some((s) => s.toLowerCase().includes(q))
       );
     }
@@ -1940,19 +1945,31 @@ async function createApp(options: { serverless?: boolean } = {}) {
       res.status(404).json({ error: 'Selected legal provider not found.' });
       return;
     }
+    if (provider.isDemo) {
+      res.status(400).json({ error: 'This is a demonstration profile and cannot receive real referrals. Please choose a live provider.' });
+      return;
+    }
     if (!summary || summary.length < 5) {
       res.status(400).json({ error: 'Please briefly describe the help you need.' });
       return;
     }
 
     const now = new Date().toISOString();
+    const parentProvider = provider.parentProviderId
+      ? db.providers.find((p) => p.id === provider.parentProviderId)
+      : undefined;
+    const contactProvider = parentProvider || provider;
+    const contactDetails = [contactProvider.phone, contactProvider.email].filter(Boolean).join(' · ') ||
+      contactProvider.website || 'Use the provider details in the HakiConnect directory';
     const instructions = [
-      `1. Call or visit ${provider.name} (${provider.phone || provider.email}) during ${provider.officeHours}.`,
-      `2. Quote your HakiConnect Referral Reference when contacting their intake desk in ${provider.district}.`,
-      '3. Bring your National ID, LC1 letter (especially for arrest/bail sureties), and any police SD number or court summons.',
+      `1. Contact ${contactProvider.name} using: ${contactDetails}. Call first to confirm current intake and office hours.`,
+      '2. Your request has been recorded in HakiConnect; it has not yet been delivered to or accepted by the external provider.',
+      `3. Ask whether they can take a ${specialty || provider.specialties[0] || 'legal'} matter in ${district}, and whether an advocate is available.`,
+      '4. Share copies of relevant documents only after confirming the provider and a safe contact channel. Keep your originals.',
       provider.offersLegalAid
-        ? '4. This provider offers free / legal aid assistance for eligible vulnerable persons.'
-        : '4. Confirm consultation fee terms before retaining private counsel.',
+        ? '5. Ask about legal-aid eligibility and whether representation is available for your matter.'
+        : '5. Confirm consultation fees and terms before retaining private counsel.',
+      ...(provider.referralNotes ? [`Important: ${provider.referralNotes}`] : []),
     ].join(' ');
 
     const referral: ReferralRequest = {
@@ -1975,7 +1992,7 @@ async function createApp(options: { serverless?: boolean } = {}) {
       db,
       user.id,
       `Referral ${referral.id} created`,
-      `Referral sent to ${provider.name}. Contact: ${provider.phone || provider.email}.`,
+      `Your referral request was recorded. Contact ${parentProvider?.name || provider.name} directly to confirm intake; HakiConnect has not yet delivered or received acceptance of the request.`,
       '/account/cases/'
     );
     writeDb(db);
