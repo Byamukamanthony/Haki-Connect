@@ -766,13 +766,13 @@ export function getProviderRecommendations(
   providers: LegalProvider[]
 ): ProviderRecommendation[] {
   const q = question.toLowerCase();
-  const isCaseHelp = /\\b(my|our|i am|i'm|we are|help|need|dispute|claim|threat|evict|arrest|detain|case|inheritance|succession|widow|land|property|bail|violence)\\b/i.test(q);
+  const isCaseHelp = /\b(my|our|i am|i'm|we are|help|need|dispute|claim|threat|evict|arrest|detain|case|inheritance|succession|widow|land|property|bail|violence)\b/i.test(q);
   if (!isCaseHelp) return [];
 
-  const landFamily = /\\b(land|property|inheritance|succession|widow|family land|evict|eviction|estate|children)\\b/i.test(q);
-  const criminal = /\\b(arrest|detain|police|bail|charge|custody|remand)\\b/i.test(q);
-  const family = /\\b(divorce|marriage|maintenance|children|custody|widow|succession|inheritance)\\b/i.test(q);
-  const humanRights = /\\b(violence|abuse|threat|evict|eviction|discrimination|detention|torture)\\b/i.test(q);
+  const landFamily = /\b(land|property|inheritance|succession|widow|family land|evict|eviction|estate|children)\b/i.test(q);
+  const criminal = /\b(arrest|detain|police|bail|charge|custody|remand)\b/i.test(q);
+  const family = /\b(divorce|marriage|maintenance|children|custody|widow|succession|inheritance)\b/i.test(q);
+  const humanRights = /\b(violence|abuse|threat|evict|eviction|discrimination|detention|torture)\b/i.test(q);
   const targetSpecialties = new Set<string>();
   if (landFamily) {
     targetSpecialties.add('Land and property law');
@@ -1531,8 +1531,9 @@ async function createApp(options: { serverless?: boolean } = {}) {
         },
       });
 
+      const lowerQuestion = question.toLowerCase();
       const questionDistrict = Object.keys(UGANDA_DISTRICT_COORDS).find((name) =>
-        new RegExp(`\\\\b${name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\      const matchText = `${question}\n${answer}`.toLowerCase();')}\\\\b`, 'i').test(question)
+        lowerQuestion.includes(name.toLowerCase())
       );
       const recommendationDistrict = questionDistrict || effectiveDistrict;
       const recommendationDb = readDb();
