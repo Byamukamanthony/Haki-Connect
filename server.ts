@@ -27,6 +27,7 @@ import type {
   FamilyAssessmentInput,
   FamilyAssessmentRecord,
   LegalProvider,
+  ProviderRecommendation,
   LegalResourceTopic,
   NotificationItem,
   PublicInstitution,
@@ -517,7 +518,7 @@ function buildUgandanLegalSystemPrompt(language: string, question: string): stri
       'Never confuse Police Bond and Court Bail: Police Bond is free and granted at a police station before court; Court Bail is granted by a court after charge. Never tell users to pay for Police Bond. Court payments must use official channels and receipts.',
       'For arrest or detention, prioritize the 48-hour court-production rule, reasons for arrest, access to a lawyer and family/doctor, free Police Bond, and how to seek Court Bail. Explain remand deadlines only when relevant to the question.',
       'For immediate danger, put emergency action first: Uganda Police 999 / 112; child-protection and GBV helpline 116; FIDA Uganda 0800 111 511.',
-      'Cite relevant legal provisions only when supported by the supplied text or a current authoritative source. Distinguish binding law from practice directions, case law, and general guidance. End with a brief note that this is general legal information, not formal advice from an advocate.',
+      'Cite relevant legal provisions only when supported by the supplied text or a current authoritative source. Distinguish binding law from practice directions, case law, and general guidance. Never invent an advocate, firm, assignment, phone number, or email; HakiConnect displays matching provider profiles separately and a recommendation is not confirmation that a lawyer has accepted the case. End with a brief note that this is general legal information, not formal advice from an advocate.',
     ].join('\n\n');
     legalPromptCache.set(language, basePrompt);
   }
@@ -759,7 +760,85 @@ async function generateWithGeminiStreaming(params: {
   throw lastErr instanceof Error ? lastErr : new Error('AI response unavailable.');
 }
 
-export async function createApp(options: { serverless?: boolean } = {}) {
+export function getProviderRecommendations(
+  question: string,
+  district: string,
+  providers: LegalProvider[]
+): ProviderRecommendation[] {
+  const q = question.toLowerCase();
+  const isCaseHelp = /\\b(my|our|i am|i'm|we are|help|need|dispute|claim|threat|evict|arrest|detain|case|inheritance|succession|widow|land|property|bail|violence)\\b/i.test(q);
+  if (!isCaseHelp) return [];
+
+  const landFamily = /\\b(land|property|inheritance|succession|widow|family land|evict|eviction|estate|children)\\b/i.test(q);
+  const criminal = /\\b(arrest|detain|police|bail|charge|custody|remand)\\b/i.test(q);
+  const family = /\\b(divorce|marriage|maintenance|children|custody|widow|succession|inheritance)\\b/i.test(q);
+  const humanRights = /\\b(violence|abuse|threat|evict|eviction|discrimination|detention|torture)\\b/i.test(q);
+  const targetSpecialties = new Set<string>();
+  if (landFamily) {
+    targetSpecialties.add('Land and property law');
+    targetSpecialties.add('Family law');
+    targetSpecialties.add('Civil litigation');
+  }
+  if (criminal) targetSpecialties.add('Criminal law');
+  if (family) {
+    targetSpecialties.add('Family law');
+    targetSpecialties.add("Children's rights");
+  }
+  if (humanRights) targetSpecialties.add('Human rights');
+
+  const normalizedDistrict = district.trim().toLowerCase();
+  const byId = new Map(providers.map((provider) => [provider.id, provider]));
+  const ranked = providers
+    .filter((provider) =>
+      !provider.isDemo &&
+      provider.verificationStatus === 'Verified' &&
+      (provider.providerType === 'lawyer' || provider.providerType === 'law_firm' || provider.providerType === 'legal_aid_org')
+    )
+    .map((provider) => {
+      const specialtyMatches = provider.specialties.filter((specialty) => targetSpecialties.has(specialty)).length;
+      const serviceMatch = (provider.serviceDistricts || []).some((area) => area.toLowerCase() === normalizedDistrict);
+      const exactDistrict = provider.district.toLowerCase() === normalizedDistrict;
+      const northernReferral = normalizedDistrict === 'kitgum' && ['lira', 'gulu', 'pader', 'apac'].includes(provider.district.toLowerCase());
+      let score = specialtyMatches * 4;
+      if (provider.offersLegalAid) score += 3;
+      if (serviceMatch) score += 8;
+      if (exactDistrict) score += 7;
+      if (northernReferral) score += 2;
+      if (provider.providerType === 'lawyer') score += 2;
+      if (provider.providerType === 'legal_aid_org') score += 1;
+      return { provider, score, parent: provider.parentProviderId ? byId.get(provider.parentProviderId) : undefined };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const selected: typeof ranked = [];
+  const seenParents = new Set<string>();
+  for (const item of ranked) {
+    const groupId = item.parent?.id || item.provider.id;
+    if (seenParents.has(groupId)) continue;
+    selected.push(item);
+    seenParents.add(groupId);
+    if (selected.length === 3) break;
+  }
+
+  return selected.map(({ provider, parent }) => ({
+    id: provider.id,
+    name: provider.name,
+    providerType: provider.providerType,
+    district: provider.district,
+    town: provider.town,
+    specialties: provider.specialties,
+    offersLegalAid: provider.offersLegalAid,
+    phone: provider.phone,
+    email: provider.email,
+    ...(provider.website ? { website: provider.website } : {}),
+    ...(parent ? { parentProviderName: parent.name } : {}),
+    ...(provider.referralNotes ? { referralNotes: provider.referralNotes } : {}),
+    verificationStatus: provider.verificationStatus,
+  }));
+}
+
+async function createApp(options: { serverless?: boolean } = {}) {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
@@ -1452,6 +1531,13 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         },
       });
 
+      const questionDistrict = Object.keys(UGANDA_DISTRICT_COORDS).find((name) =>
+        new RegExp(`\\\\b${name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\      const matchText = `${question}\n${answer}`.toLowerCase();')}\\\\b`, 'i').test(question)
+      );
+      const recommendationDistrict = questionDistrict || effectiveDistrict;
+      const recommendationDb = readDb();
+      const recommendedProviders = getProviderRecommendations(question, recommendationDistrict, recommendationDb.providers);
+
       const matchText = `${question}\n${answer}`.toLowerCase();
       const crisisAlert =
         /arrest|detain|police cell|beaten|torture|domestic violence|abused|rape|defilement|suicide|bleeding|danger|threat|okusibwa|okukubwa|okukwatibwa|kukamatwa|kupigwa|ubakaji|999|116/i.test(
@@ -1501,6 +1587,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
             citations,
             mapLinks,
             crisisAlert,
+            recommendedProviders,
           },
         ];
         const existingConv = db.conversations.find(
@@ -1525,7 +1612,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       }
 
       if (!res.destroyed) {
-        res.write(`event: done\ndata: ${JSON.stringify({ answer, citations, mapLinks, crisisAlert, conversationId })}\n\n`);
+        res.write(`event: done\ndata: ${JSON.stringify({ answer, citations, mapLinks, crisisAlert, conversationId, recommendedProviders })}\n\n`);
         res.end();
       }
     } catch (err) {
