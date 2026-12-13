@@ -2556,7 +2556,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         .map((i) => `- ${i.name} (${i.district}, ${i.address}, phone: ${i.phone || 'N/A'})`)
         .join('\n');
 
-      const prompt = `User location context: ${district && district !== 'All' ? `${district} District, ` : ''}Uganda (${latLng.latitude.toFixed(4)}, ${latLng.longitude.toFixed(4)}).\nVerified Ugandan registry entries near/around Uganda:\n${nearbyInsts}\n\nQuestion: ${query}\nGive a concise, helpful, actionable answer listing real offices, police stations, courts, or legal aid centres in this area, plus practical steps (e.g., bring National ID/LC1 letter; Police 999 / LASPNET 0800 100 155).`;
+      const prompt = `User location context: ${district && district !== 'All' ? `${district} District, ` : ''}Uganda (${latLng.latitude.toFixed(4)}, ${latLng.longitude.toFixed(4)}).\nVerified Ugandan registry entries near/around Uganda:\n${nearbyInsts}\n\nQuestion: ${query}\nGive a concise, helpful, actionable answer listing real offices, police stations, courts, or legal aid centres in this area, plus practical steps (e.g., bring National ID/LC1 letter; Police 999 / LASPNET +256 393 513733).`;
 
       const { text: summary, mapLinks } = await generateWithGeminiResilience({
         systemInstruction:
