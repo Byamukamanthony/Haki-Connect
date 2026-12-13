@@ -8,6 +8,7 @@ import {
   Send,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
+import { HAKI_IMAGES, ResilientPhoto } from '../components/EditorialMedia';
 import { useApp } from '../context/AppContext';
 import { UGANDA_DISTRICT_COORDS, UGANDA_DISTRICTS } from '../data/legalCorpus';
 import { auth, syncCaseToFirestore } from '../firebase';
@@ -183,21 +184,45 @@ export default function ReportPage({ onNavigate }: ReportPageProps) {
   return (
     <AppShell currentPath="/report/" onNavigate={onNavigate}>
       <div className="mx-auto max-w-[780px] space-y-4">
-        <div className="rounded-xl border border-[#E8E2EF] bg-white px-4 py-3 text-xs leading-5 text-[#62596D]">
-          An anonymised summary of this report may be shown to verified HakiConnect lawyers so they can request to assist. Your name, phone number, exact location and full description remain private unless you separately approve sharing them.
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F2EEF5] text-[#40334B] px-4 py-3 text-xs">
-          <span>
-            <strong>In danger?</strong> Call police <strong>999 / 112</strong> or{' '}
-            <strong>Sauti 116</strong> right now.
-          </span>
-          <a
-            href="tel:999"
-            className="inline-flex items-center gap-1 rounded-full bg-white text-[#1E1A24] px-3 py-1 font-bold shrink-0"
-          >
-            <PhoneCall className="w-3 h-3" />
-            Call 999
-          </a>
+        <div className="rounded-2xl border border-[#E8E7E3] bg-white overflow-hidden grid grid-cols-1 sm:grid-cols-[0.42fr_0.58fr]">
+          <div className="relative h-36 sm:h-auto min-h-[132px] bg-[#EBE6DF]">
+            <ResilientPhoto
+              src={HAKI_IMAGES.justiceCentres}
+              alt="Regional Ugandan Local Council and magistrate court courtyard"
+              fallbackTitle="Local Council & Court Routing"
+              fallbackSubtitle="Private Case Intake"
+              className="w-full h-full object-cover object-center"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-[#1E1A24]/80 via-[#1E1A24]/25 to-transparent"
+            />
+            <div className="absolute inset-x-0 bottom-0 p-3.5 text-white">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E9DDF2]">
+                LC1 &ndash; LC3 &middot; Magistrate Desk
+              </div>
+              <div className="font-display font-bold text-sm mt-0.5">
+                Protected Case Intake
+              </div>
+            </div>
+          </div>
+          <div className="p-4 flex flex-col justify-between gap-3">
+            <p className="text-xs leading-5 text-[#4A4453]">
+              An anonymised summary of this report may be shown to verified HakiConnect legal aid advocates so they can offer assistance. Your name, phone number, exact GPS coordinates, and full statement remain private unless you explicitly approve sharing them.
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F3EEF9] text-[#352446] px-3.5 py-2.5 text-xs">
+              <span>
+                <strong>In danger?</strong> Call police <strong>999 / 112</strong> or <strong>Sauti 116</strong>.
+              </span>
+              <a
+                href="tel:999"
+                className="inline-flex items-center gap-1 rounded-xl bg-white border border-[#E4D9F2] text-[#1E1A24] px-3 py-1.5 font-bold shrink-0 hover:border-[#5B2A86] transition-colors"
+              >
+                <PhoneCall className="w-3 h-3 text-[#5B2A86]" />
+                Call 999
+              </a>
+            </div>
+          </div>
         </div>
 
         {submittedCase ? (

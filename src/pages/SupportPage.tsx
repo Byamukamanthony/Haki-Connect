@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
+import { HAKI_IMAGES, ResilientPhoto } from '../components/EditorialMedia';
 import { useApp } from '../context/AppContext';
 import { UGANDA_DISTRICTS } from '../data/legalCorpus';
 import { deleteAssessmentFromFirestore, syncAssessmentToFirestore } from '../firebase';
@@ -259,7 +260,7 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white py-3 text-sm font-bold cursor-pointer"
+              className="w-full rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white py-3 text-sm font-bold cursor-pointer transition-colors"
             >
               {submitting ? 'Matching support pathways...' : t.familySubmit}
             </button>
@@ -268,77 +269,101 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
 
         {/* Step 5: Dynamic Matched Support Pathways */}
         <section className="space-y-4">
-          <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-[#5B2A86]">
-                Identified Support Pathways
-              </h3>
-              {result && (
-                <span className="text-xs font-bold bg-[#F3EEF9] text-[#5B2A86] px-3 py-1 rounded-full">
-                  {result.pathways.length} Pathway(s)
-                </span>
-              )}
-            </div>
-
-            {!result ? (
-              <p className="text-xs text-[#6B6475]">
-                Complete to find support.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {result.pathways.map((pw, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] p-4 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#5B2A86] bg-white border border-[#E4D9F2] px-2.5 py-0.5 rounded-full">
-                        {pw.category}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2E7D4F] bg-[#EAF6EE] px-2.5 py-0.5 rounded-full">
-                        <CheckCircle2 className="w-3 h-3" />
-                        {pw.verificationLabel}
-                      </span>
-                    </div>
-                    <h4 className="font-display font-bold text-sm text-[#1E1A24]">{pw.title}</h4>
-                    <div className="text-xs text-[#5B2A86] font-semibold">
-                      Why matched: {pw.whyMatched}
-                    </div>
-                    <ul className="list-disc pl-4 space-y-1 text-xs text-[#4A4453]">
-                      {pw.actionSteps.map((st, sIdx) => (
-                        <li key={sIdx}>{st}</li>
-                      ))}
-                    </ul>
-                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1 font-bold text-[#1E1A24]">
-                        <Phone className="w-3.5 h-3.5 text-[#5B2A86]" />
-                        {pw.contact}
-                      </span>
-                      <span className="text-[11px] text-[#6B6475]">{pw.sourceNote}</span>
-                    </div>
-                  </div>
-                ))}
-
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/directory/')}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#5B2A86] text-white px-4 py-2 text-xs font-bold cursor-pointer"
-                  >
-                    <Scale className="w-3.5 h-3.5" />
-                    Request Legal Aid Referral
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/find/')}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EEF9] text-[#5B2A86] px-4 py-2 text-xs font-bold cursor-pointer"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    Locate Nearby PSWO / LC Office
-                  </button>
+          <div className="rounded-2xl bg-white border border-[#E8E7E3] overflow-hidden">
+            <div className="relative h-40 sm:h-44 w-full bg-[#EBE6DF]">
+              <ResilientPhoto
+                src={HAKI_IMAGES.fidaClinic}
+                alt="Ugandan legal advocate reviewing family support and land documents with a mother"
+                fallbackTitle="Family Support & Protection"
+                fallbackSubtitle="FIDA-Uganda · Sauti 116 · District Probation Desks"
+                className="w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#1E1A24]/85 via-[#1E1A24]/30 to-transparent"
+              />
+              <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#E9DDF2]">
+                  FIDA-Uganda &middot; Sauti 116 &middot; Probation Desk
+                </div>
+                <div className="font-display font-bold text-base leading-snug mt-0.5">
+                  Confidential Family &amp; Women&apos;s Support
                 </div>
               </div>
-            )}
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-lg font-bold text-[#1E1A24]">
+                  Identified Support Pathways
+                </h3>
+                {result && (
+                  <span className="text-xs font-semibold text-[#5B2A86] tabular-nums">
+                    {result.pathways.length} {result.pathways.length === 1 ? 'pathway' : 'pathways'}
+                  </span>
+                )}
+              </div>
+
+              {!result ? (
+                <p className="text-xs text-[#6B6475] leading-relaxed">
+                  Complete the household needs checklist to see matched child protection, legal aid, and emergency helplines in your district.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {result.pathways.map((pw, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-[#E8E7E3] bg-[#FAF8FD] p-4 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
+                        <span className="uppercase tracking-wider text-[#5B2A86]">
+                          {pw.category}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[#2E7D4F]">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {pw.verificationLabel}
+                        </span>
+                      </div>
+                      <h4 className="font-display font-bold text-sm text-[#1E1A24]">{pw.title}</h4>
+                      <div className="text-xs text-[#5B2A86] font-semibold">
+                        Why matched: {pw.whyMatched}
+                      </div>
+                      <ul className="list-disc pl-4 space-y-1 text-xs text-[#4A4453]">
+                        {pw.actionSteps.map((st, sIdx) => (
+                          <li key={sIdx}>{st}</li>
+                        ))}
+                      </ul>
+                      <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1 font-bold text-[#1E1A24]">
+                          <Phone className="w-3.5 h-3.5 text-[#5B2A86]" />
+                          {pw.contact}
+                        </span>
+                        <span className="text-[11px] text-[#6B6475]">{pw.sourceNote}</span>
+                      </div>
+                    </div>
+                  ))}
+
+                  <div className="flex flex-wrap gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/directory/')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2.5 text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      <Scale className="w-3.5 h-3.5" />
+                      Request Legal Aid Referral
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/find/')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] hover:bg-[#E7DBF4] text-[#5B2A86] px-4 py-2.5 text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Locate Nearby PSWO / LC Office
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {user && history.length > 0 && (

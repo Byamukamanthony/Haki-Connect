@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
+import { HAKI_IMAGES, ResilientPhoto } from '../components/EditorialMedia';
 import { useApp } from '../context/AppContext';
 import { LEGAL_LIBRARY, POLICE_BOND_VS_COURT_BAIL } from '../data/legalCorpus';
 import type { LegalResourceTopic } from '../types';
@@ -50,37 +51,55 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
       primaryCtaPath="/ask/"
     >
       <div className="space-y-4">
-        <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-lg font-bold text-[#1E1A24]">{t.lawsTitle}</h2>
-            <p className="text-xs sm:text-sm text-[#6B6475] mt-0.5">{t.lawsSub}</p>
+        <div className="rounded-2xl bg-white border border-[#E8E7E3] overflow-hidden grid grid-cols-1 md:grid-cols-[1.35fr_0.65fr] items-stretch">
+          <div className="p-5 flex flex-col justify-between gap-4">
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1E1A24] text-balance">{t.lawsTitle}</h2>
+              <p className="text-xs sm:text-sm text-[#6B6475] mt-1">{t.lawsSub}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex items-center gap-1 p-1 bg-[#F3EEF9] rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setShowCaseLaw(false)}
+                  className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${!showCaseLaw ? 'bg-[#5B2A86] text-white' : 'text-[#5B2A86] hover:bg-white/60'}`}
+                >
+                  Acts &amp; Statutes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCaseLaw(true)}
+                  className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${showCaseLaw ? 'bg-[#5B2A86] text-white' : 'text-[#5B2A86] hover:bg-white/60'}`}
+                >
+                  Case Law
+                </button>
+              </div>
+              {!showCaseLaw && (
+                <div className="flex items-center gap-2 rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 flex-1 min-w-[200px]">
+                  <Search className="w-4 h-4 text-[#5B2A86] shrink-0" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search laws..."
+                    className="w-full bg-transparent outline-none text-sm"
+                  />
+                </div>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => setShowCaseLaw(false)}
-              className={`rounded-full px-4 py-2 text-xs font-bold border ${!showCaseLaw ? 'bg-[#5B2A86] text-white border-[#5B2A86]' : 'bg-white text-[#5B2A86] border-[#E4D9F2]'}`}
-            >
-              Acts
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCaseLaw(true)}
-              className={`rounded-full px-4 py-2 text-xs font-bold border ${showCaseLaw ? 'bg-[#5B2A86] text-white border-[#5B2A86]' : 'bg-white text-[#5B2A86] border-[#E4D9F2]'}`}
-            >
-              Cases
-            </button>
-          </div>
-          {!showCaseLaw && <div className="flex items-center gap-2 rounded-xl border border-[#E4D9F2] bg-[#FAF8FD] px-3 py-2 w-full sm:w-80">
-            <Search className="w-4 h-4 text-[#5B2A86]" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search laws..."
-              className="w-full bg-transparent outline-none text-sm"
+          <div className="relative min-h-[140px] hidden md:block bg-[#EBE6DF]">
+            <ResilientPhoto
+              src={HAKI_IMAGES.heroJustice}
+              alt="Ugandan legal resource library with bound statutes and mediation desk"
+              fallbackTitle="Uganda Law Library"
+              className="w-full h-full object-cover object-center"
             />
-          </div>}
+            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#1E1A24]/75 via-[#1E1A24]/20 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 px-4 py-2.5 text-[11px] font-medium text-white/90">
+              Constitution &amp; Principal Ugandan Acts
+            </div>
+          </div>
         </div>
 
         {showCaseLaw && (
@@ -115,10 +134,12 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                 const searchText = [item.title, item.citation, item.court, item.category, item.principle, item.tags.join(' ')].join(' ').toLowerCase();
                 return matchesCategory && (!caseQuery.trim() || searchText.includes(caseQuery.toLowerCase()));
               }).map((item) => (
-                <article key={item.id} className="rounded-2xl border border-[#E4D9F2] bg-white p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded-full bg-[#F3EEF9] text-[#5B2A86] px-2.5 py-1 text-[10px] font-bold">{item.category}</span>
-                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${item.authority === 'Binding' ? 'bg-[#EAF6EE] text-[#24643E]' : 'bg-amber-50 text-amber-800'}`}>{item.authority}</span>
+                <article key={item.id} className="rounded-2xl border border-[#E8E7E3] bg-white p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
+                    <span className="uppercase tracking-wider text-[#5B2A86]">{item.category}</span>
+                    <span className={item.authority === 'Binding' ? 'text-[#24643E]' : 'text-[#8A4B16]'}>
+                      {item.authority} precedent
+                    </span>
                   </div>
                   <div>
                     <h4 className="font-display font-bold text-sm text-[#1E1A24]">{item.title}</h4>
@@ -161,15 +182,11 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                       : 'bg-white text-[#1E1A24] border-[#E4D9F2] hover:border-[#5B2A86]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                        active ? 'bg-white/20 text-white' : 'bg-[#F3EEF9] text-[#5B2A86]'
-                      }`}
-                    >
-                      {topic.pdfPath ? 'PDF' : 'Guide'}
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className={`font-bold ${active ? 'text-[#EFE4FA]' : 'text-[#5B2A86]'}`}>
+                      {topic.pdfPath ? 'Official PDF' : 'Statute Guide'}
                     </span>
-                    <span className={`text-[11px] ${active ? 'text-[#E4D9F2]' : 'text-[#6B6475]'}`}>
+                    <span className={active ? 'text-[#E4D9F2]' : 'text-[#6B6475]'}>
                       Reviewed {topic.lastVerified}
                     </span>
                   </div>
@@ -203,7 +220,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                       onClick={() =>
                         setPreviewPdf(previewPdf === selected.pdfPath ? null : selected.pdfPath!)
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#5B2A86] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer transition-colors"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
                       {previewPdf === selected.pdfPath ? 'Hide PDF' : 'Read PDF'}
@@ -212,7 +229,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                       href={selected.pdfPath}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EEF9] text-[#5B2A86] px-4 py-2 text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EEF9] hover:bg-[#E7DBF4] text-[#5B2A86] px-4 py-2 text-xs font-bold transition-colors"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       Download
@@ -223,7 +240,7 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
                   href={selected.officialUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E4D9F2] text-[#1E1A24] px-3.5 py-2 text-xs font-semibold hover:border-[#5B2A86]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E4D9F2] text-[#1E1A24] px-3.5 py-2 text-xs font-semibold hover:border-[#5B2A86] transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Official source

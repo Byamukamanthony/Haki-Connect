@@ -9,6 +9,7 @@ import {
   FileWarning,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
+import { HAKI_IMAGES, ResilientPhoto } from '../components/EditorialMedia';
 import { useApp } from '../context/AppContext';
 
 interface HomePageProps {
@@ -85,11 +86,11 @@ export default function HomePage({ onNavigate }: HomePageProps) {
   const greeting = getTimeGreeting(language);
   const visibleSituations = showAllSituations ? t.situations : t.situations.slice(0, 4);
   const featuredScenarios = [
-    { id: 'family_arrested', title: 'Arrest & Bail', eyebrow: 'URGENT LEGAL GUIDE', description: 'What to do after an arrest, how police bond works and how to apply for court bail.', detail: 'Know the 48-hour rule and the difference between police bond and court bail.', action: 'A family member has been arrested.' },
-    { id: 'land_dispute', title: 'Land Disputes', eyebrow: 'PROPERTY & LAND', description: 'Get guidance on boundary conflicts, ownership claims, evictions and land documents.', detail: 'Understand your options before signing, paying or leaving land.', action: 'I need help with a land dispute.' },
-    { id: 'domestic_violence', title: 'Domestic Violence', eyebrow: 'SAFETY & PROTECTION', description: 'Learn about protection, reporting abuse and finding legal or community support.', detail: 'Your safety comes first. Find practical steps and support.', action: 'I am experiencing domestic violence.' },
-    { id: 'child_protection', title: 'Child Protection', eyebrow: 'CHILDREN & FAMILY', description: 'Know where to seek help when a child is unsafe, neglected or exploited.', detail: 'Understand reporting options and ways to protect a child.', action: 'My child needs legal protection.' },
-    { id: 'court_procedures', title: 'Court Procedures', eyebrow: 'GOING TO COURT', description: 'Get a clearer idea of court processes, documents, hearings and what to expect.', detail: 'Prepare for the next step and understand the process.', action: 'I need information about court procedures.' },
+    { id: 'family_arrested', image: HAKI_IMAGES.ulsChambers, title: 'Arrest & Bail', eyebrow: 'Urgent Legal Guide', description: 'What to do after an arrest, how police bond works and how to apply for court bail.', detail: 'Know the 48-hour rule and the difference between police bond and court bail.', action: 'A family member has been arrested.' },
+    { id: 'land_dispute', image: HAKI_IMAGES.heroJustice, title: 'Land Disputes', eyebrow: 'Property & Land', description: 'Get guidance on boundary conflicts, ownership claims, evictions and land documents.', detail: 'Understand your options before signing, paying or leaving land.', action: 'I need help with a land dispute.' },
+    { id: 'domestic_violence', image: HAKI_IMAGES.fidaClinic, title: 'Domestic Violence', eyebrow: 'Safety & Protection', description: 'Learn about protection, reporting abuse and finding legal or community support.', detail: 'Your safety comes first. Find practical steps and support.', action: 'I am experiencing domestic violence.' },
+    { id: 'child_protection', image: HAKI_IMAGES.refugeeClinic, title: 'Child Protection', eyebrow: 'Children & Family', description: 'Know where to seek help when a child is unsafe, neglected or exploited.', detail: 'Understand reporting options and ways to protect a child.', action: 'My child needs legal protection.' },
+    { id: 'court_procedures', image: HAKI_IMAGES.justiceCentres, title: 'Court Procedures', eyebrow: 'Going to Court', description: 'Get a clearer idea of court processes, documents, hearings and what to expect.', detail: 'Prepare for the next step and understand the process.', action: 'I need information about court procedures.' },
   ].map((scenario) => ({
     ...scenario,
     label: t.situations.find((item) => item.id === scenario.id)?.label ?? scenario.action,
@@ -140,88 +141,107 @@ export default function HomePage({ onNavigate }: HomePageProps) {
             </p>
           </section>
 
-          {/* 2. Signature Bento Grid — Law-First Visual + 50% Fewer Words */}
-          <section className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+          {/* 2. Signature Bento Grid — Documentary Photography + Calm Legal Actions */}
+          <section className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
 
-            {/* Featured legal help carousel */}
-            <div className="md:col-span-6 relative isolate overflow-hidden rounded-[26px] border border-[#5B2A86]/25 bg-gradient-to-br from-[#32164B] via-[#5B2A86] to-[#76509B] p-5 text-white shadow-[0_16px_40px_rgba(69,30,104,0.18)] sm:p-6 flex min-h-[300px] flex-col">
-              <div aria-hidden="true" className="pointer-events-none absolute -right-14 -top-16 h-56 w-56 rounded-full border border-white/10" />
+            {/* Featured legal help carousel with real editorial photography */}
+            <div className="md:col-span-6 relative isolate overflow-hidden rounded-2xl border border-[#32164B]/25 bg-[#28133C] p-5 text-white sm:p-6 flex min-h-[320px] flex-col">
+              <ResilientPhoto
+                src={activeScenario.image}
+                alt={activeScenario.title}
+                className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-[#190C26]/95 via-[#251238]/80 to-[#190C26]/45"
+              />
               <div className="relative flex items-center justify-between gap-3">
-                <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#F2EAF8]">{activeScenario.eyebrow}</span>
-                <span className="text-[11px] font-semibold text-white/75">UGANDA</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#EFE4FA]">
+                  {activeScenario.eyebrow} · Uganda
+                </span>
+                <span className="text-xs font-medium tabular-nums text-white/80">
+                  0{activeScenarioIndex + 1} / 0{featuredScenarios.length}
+                </span>
               </div>
-              <div className="relative mt-6 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#E5D4F2]">Legal help for real-life situations</p>
-                <h2 className="mt-1 font-display text-[28px] font-extrabold leading-tight tracking-tight sm:text-[34px]">{activeScenario.title}</h2>
-                <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/85">{activeScenario.description}</p>
-                <div className="mt-4 rounded-xl border border-white/15 bg-white/10 px-3.5 py-3">
-                  <p className="text-xs leading-relaxed text-white/90">{activeScenario.detail}</p>
-                  {activeScenario.id === 'family_arrested' && <p className="mt-2 text-[11px] font-semibold text-[#F0E4F8]">Constitution · Article 23(4) · 48-hour rule</p>}
+              <div className="relative mt-6 flex-1 flex flex-col justify-end">
+                <h2 className="font-display text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px] text-balance">
+                  {activeScenario.title}
+                </h2>
+                <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/90">
+                  {activeScenario.description}
+                </p>
+                <div className="mt-4 rounded-xl border border-white/15 bg-black/30 backdrop-blur-xs px-3.5 py-3">
+                  <p className="text-xs leading-relaxed text-white/95">{activeScenario.detail}</p>
+                  {activeScenario.id === 'family_arrested' && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-[#EADCF8]">
+                      Constitution · Article 23(4) · 48-hour rule
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="relative mt-5 flex items-center justify-between gap-2 border-t border-white/20 pt-4">
                 <div className="flex items-center gap-1.5" aria-label={'Slide ' + (activeScenarioIndex + 1) + ' of ' + featuredScenarios.length}>
                   {featuredScenarios.map((scenario, index) => (
-                    <button key={scenario.id} type="button" aria-label={'Show ' + scenario.title} aria-current={index === activeScenarioIndex ? 'true' : undefined} onClick={() => setActiveScenarioIndex(index)} className={'h-1.5 rounded-full transition-all ' + (index === activeScenarioIndex ? 'w-6 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/75')} />
+                    <button key={scenario.id} type="button" aria-label={'Show ' + scenario.title} aria-current={index === activeScenarioIndex ? 'true' : undefined} onClick={() => setActiveScenarioIndex(index)} className={'h-1.5 rounded-full transition-all cursor-pointer ' + (index === activeScenarioIndex ? 'w-6 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/75')} />
                   ))}
                 </div>
                 <div className="flex items-center gap-2">
-                  <button type="button" aria-label="Previous legal topic" onClick={() => setActiveScenarioIndex((index) => (index - 1 + featuredScenarios.length) % featuredScenarios.length)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white transition hover:bg-white/20"><ChevronLeft className="h-4 w-4" /></button>
-                  <button type="button" aria-label="Next legal topic" onClick={() => setActiveScenarioIndex((index) => (index + 1) % featuredScenarios.length)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white transition hover:bg-white/20"><ChevronRight className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => launchSituation(activeScenario.id, activeScenario.label)} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-[#4B236C] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-[#F4ECFA] focus:outline-none focus:ring-2 focus:ring-white/70">View guide <span aria-hidden="true">→</span></button>
+                  <button type="button" aria-label="Previous legal topic" onClick={() => setActiveScenarioIndex((index) => (index - 1 + featuredScenarios.length) % featuredScenarios.length)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-black/25 text-white transition hover:bg-black/45 cursor-pointer"><ChevronLeft className="h-4 w-4" /></button>
+                  <button type="button" aria-label="Next legal topic" onClick={() => setActiveScenarioIndex((index) => (index + 1) % featuredScenarios.length)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/25 bg-black/25 text-white transition hover:bg-black/45 cursor-pointer"><ChevronRight className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => launchSituation(activeScenario.id, activeScenario.label)} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-[#4B236C] shadow-sm transition hover:bg-[#F4ECFA] cursor-pointer whitespace-nowrap">View guide <span aria-hidden="true">→</span></button>
                 </div>
               </div>
             </div>
 
-            {/* Right Column: Purple AI Strip + 2 Clean Action Tiles */}
-            <div className="md:col-span-6 flex flex-col gap-3 md:justify-center">
+            {/* Right Column: AI Strip + 2 Clean Action Tiles + Report CTA */}
+            <div className="md:col-span-6 flex flex-col gap-3 justify-between">
               <button
                 type="button"
                 onClick={() => onNavigate('/ask/')}
-                className="w-full text-left rounded-2xl bg-[#EDE3F4] hover:bg-[#E4D5EF] text-[#25242A] border border-[#E6DDEB] p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
+                className="w-full text-left rounded-2xl bg-[#EDE3F4] hover:bg-[#E4D5EF] text-[#25242A] border border-[#E2D4EC] p-5 sm:p-6 flex items-center justify-between gap-4 transition-colors cursor-pointer group"
               >
                 <div>
                   <div className="font-display text-xl sm:text-2xl font-bold tracking-tight">
                     {t.ctaAsk}
                   </div>
-                  <div className="mt-0.5 text-xs text-[#74717A]">
-                    EN · Luganda · Kiswahili
+                  <div className="mt-1 text-xs text-[#6B6475]">
+                    English · Luganda · Kiswahili
                   </div>
                 </div>
-                <span className="w-9 h-9 rounded-full bg-[#5B2A86] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
+                <span className="w-10 h-10 rounded-xl bg-[#5B2A86] text-white flex items-center justify-center shrink-0 group-hover:translate-x-0.5 transition-transform">
                   <ArrowRight className="w-4 h-4" />
                 </span>
               </button>
 
-              <div className="grid grid-cols-2 gap-3 flex-none md:min-h-[156px]">
+              <div className="grid grid-cols-2 gap-3 flex-1">
                 <button
                   type="button"
                   onClick={() => onNavigate('/directory/')}
-                  className="min-h-[116px] md:min-h-full text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#1E1A24] px-3.5 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  className="min-h-[116px] text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#1E1A24] px-4 py-4 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-[11px] text-[#6B6475]">Legal aid</div>
-                    <div className="text-xs font-semibold text-[#5B2A86] mt-1">Lawyers <span aria-hidden="true">→</span></div>
+                    <div className="text-xs text-[#6B6475]">Legal aid</div>
+                    <div className="text-sm font-bold text-[#5B2A86] mt-1">Agencies <span aria-hidden="true">→</span></div>
                   </div>
-                  <div className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E1A24] shrink-0">7+</div>
+                  <div className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums text-[#1E1A24] shrink-0">7</div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onNavigate('/find/')}
-                  className="min-h-[104px] md:min-h-[112px] text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#25242A] px-3.5 py-3 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  className="min-h-[116px] text-left rounded-2xl bg-white hover:bg-[#F7F4F9] border border-[#E8E7E3] text-[#25242A] px-4 py-4 flex items-center justify-between gap-2 transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-[11px] text-[#5B2A86]">Police &amp; LC</div>
-                    <div className="text-xs font-semibold text-[#5B2A86] mt-1">Map <span aria-hidden="true">→</span></div>
+                    <div className="text-xs text-[#5B2A86]">Police &amp; LC</div>
+                    <div className="text-sm font-bold text-[#5B2A86] mt-1">Map <span aria-hidden="true">→</span></div>
                   </div>
-                  <div className="font-display text-3xl sm:text-4xl font-extrabold text-[#5B2A86] shrink-0">999</div>
+                  <div className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums text-[#5B2A86] shrink-0">999</div>
                 </button>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('/report/')}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-3 text-sm font-bold shadow-sm transition-colors cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-3 text-sm font-bold transition-colors cursor-pointer"
               >
                 <FileWarning className="w-4 h-4" />
                 Report case

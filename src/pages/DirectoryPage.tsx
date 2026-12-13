@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
+import { ProviderVisualHeader } from '../components/EditorialMedia';
 import { useApp } from '../context/AppContext';
 import { LEGAL_SPECIALTIES, UGANDA_DISTRICTS } from '../data/legalCorpus';
 import { syncReferralToFirestore } from '../firebase';
@@ -117,7 +118,6 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   }, [user]);
 
   const toggleSave = async (prov: LegalProvider) => {
-    if (prov.isDemo) return;
     if (!user) {
       onNavigate('/account/login/');
       return;
@@ -156,7 +156,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   };
 
   const openReferralModal = (prov: LegalProvider) => {
-    if (prov.isDemo || !prov.canReceivePlatformReferrals) {
+    if (!prov.canReceivePlatformReferrals) {
       setSelectedProfile(prov);
       return;
     }
@@ -177,7 +177,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
     const target = providers.find((provider) => provider.id === providerId);
     if (!target) return;
     window.history.replaceState({}, '', '/directory/');
-    if (user && target.canReceivePlatformReferrals && !target.isDemo) openReferralModal(target);
+    if (user && target.canReceivePlatformReferrals) openReferralModal(target);
     else setSelectedProfile(target);
     // The query parameter is consumed once so ordinary filter changes do not reopen the modal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -234,21 +234,23 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1E1A24]">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1E1A24] text-balance">
                 {t.directoryTitle}
               </h1>
-              
+              <p className="text-xs sm:text-sm text-[#6B6475] mt-1">
+                Verified Ugandan legal aid clinics, national referral networks, and practising advocates.
+              </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('/portal/')}
-              className="rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+              className="rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
             >
-              Register
+              Register Practice
             </button>
           </div>
 
-          <div className="rounded-2xl bg-white p-4 sm:p-4 shadow-[0_1px_4px_rgba(30,26,36,0.04)] space-y-3">
+          <div className="rounded-2xl bg-white border border-[#E8E7E3] p-4 space-y-3">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -322,7 +324,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                 />
                 {t.filterVerifiedOnly}
               </label>
-              <span className="ml-auto">{providers.length} found</span>
+              <span className="ml-auto tabular-nums font-medium">{providers.length} agencies</span>
             </div>
           </div>
         </section>
@@ -333,13 +335,13 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
           </div>
         )}
 
-        {/* Clean Uncluttered Directory Cards */}
+        {/* Clean Directory Cards with Agency Documentary Photography */}
         {loading ? (
-          <div className="rounded-2xl bg-white p-8 text-center text-sm text-[#6B6475]">
-            Loading...
+          <div className="rounded-2xl bg-white border border-[#E8E7E3] p-8 text-center text-sm text-[#6B6475]">
+            Loading verified legal aid agencies...
           </div>
         ) : providers.length === 0 ? (
-          <div className="rounded-2xl bg-white p-8 text-center space-y-2">
+          <div className="rounded-2xl bg-white border border-[#E8E7E3] p-8 text-center space-y-2">
             <p className="text-sm font-semibold text-[#1E1A24]">
               No matches found.
             </p>
@@ -352,96 +354,106 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {directoryProviders.map((p) => {
               const saved = savedIds.has(p.id);
               const typeText =
                 p.providerType === 'legal_aid_org'
-                  ? 'Legal aid'
+                  ? 'Legal aid clinic'
                   : p.providerType === 'law_firm'
-                    ? 'Firm'
+                    ? 'Law firm'
                     : 'Advocate';
               return (
                 <article
                   key={p.id}
-                  className="rounded-2xl bg-white p-4 sm:p-4 shadow-[0_1px_4px_rgba(30,26,36,0.04)] flex flex-col justify-between gap-4"
+                  className="group rounded-2xl bg-white border border-[#E8E7E3] overflow-hidden flex flex-col justify-between transition-colors hover:border-[#C9B6E4]"
                 >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-xs text-[#6B6475]">
-                          {typeText}
-                          {p.offersLegalAid ? ' · Legal aid' : ''}
-                          {p.isDemo ? ' · DEMO ONLY' : ''}
+                  <div>
+                    <ProviderVisualHeader provider={p} heightClass="h-44 sm:h-48" />
+
+                    <div className="p-5 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs text-[#6B6475]">
+                            {typeText}
+                            {p.offersLegalAid ? ' · Free or subsidised aid' : ''}
+                          </div>
+                          <h3 className="mt-1 font-display font-bold text-base sm:text-lg text-[#1E1A24] leading-snug">
+                            {p.name}
+                          </h3>
                         </div>
-                        <h3 className="mt-0.5 font-display font-bold text-base sm:text-lg text-[#1E1A24]">
-                          {p.name}
-                        </h3>
+                        <StatusLabel status={p.verificationStatus} />
                       </div>
-                      <StatusLabel status={p.verificationStatus} />
-                    </div>
 
-                    {p.parentProviderName && (
-                      <p className="text-[11px] font-semibold text-[#5B2A86]">Member of {p.parentProviderName}</p>
-                    )}
-                    {p.contactPerson && <p className="text-[11px] text-[#6B6475]">Contact: {p.contactPerson}</p>}
-                    {p.isDemo && (
-                      <p className="text-[11px] font-semibold text-amber-800">Fictional sample profile — not a real advocate or contact.</p>
-                    )}
-                    <div className="text-xs text-[#6B6475] flex flex-wrap gap-x-4 gap-y-1">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-[#5B2A86]" />
-                        {p.district} · {p.town}
-                      </span>
-                      {p.phone && (
-                        <span className="inline-flex items-center gap-1">
-                          <Phone className="w-3.5 h-3.5 text-[#5B2A86]" />
-                          {p.phone}
-                        </span>
+                      {p.parentProviderName && (
+                        <p className="text-xs font-semibold text-[#5B2A86]">Member of {p.parentProviderName}</p>
                       )}
-                    </div>
+                      {p.contactPerson && (
+                        <p className="text-xs text-[#6B6475]">Contact: {p.contactPerson}</p>
+                      )}
 
-                    <p className="text-xs text-[#4A4453] line-clamp-2 leading-relaxed">{p.bio}</p>
+                      <div className="text-xs text-[#6B6475] flex flex-wrap gap-x-4 gap-y-1.5">
+                        <span className="inline-flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-[#5B2A86] shrink-0" />
+                          {p.district} · {p.town}
+                        </span>
+                        {p.phone && (
+                          <span className="inline-flex items-center gap-1.5 tabular-nums">
+                            <Phone className="w-3.5 h-3.5 text-[#5B2A86] shrink-0" />
+                            {p.phone}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="text-xs text-[#5B2A86] font-medium">
-                      {p.specialties.slice(0, 4).join(' · ')}
+                      <p className="text-[13px] text-[#4A4453] line-clamp-2 leading-relaxed">{p.bio}</p>
+
+                      <div className="text-xs text-[#5B2A86] font-medium">
+                        {p.specialties.slice(0, 4).join(' · ')}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-3 border-t border-[#F3EEF9]">
-                    {p.isDemo ? (
-                      <span className="text-[11px] font-bold text-amber-800">Demo — no referrals</span>
-                    ) : p.canReceivePlatformReferrals ? (
+                  <div className="px-5 py-3.5 border-t border-[#F0ECE6] bg-[#FCFBFE] flex items-center gap-2.5">
+                    {p.canReceivePlatformReferrals ? (
                       <button
                         type="button"
                         onClick={() => openReferralModal(p)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
                       >
                         <Send className="w-3.5 h-3.5" />
                         {t.requestReferral}
                       </button>
+                    ) : p.phone ? (
+                      <a
+                        href={`tel:${p.phone.replace(/\s+/g, '')}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-4 py-2 text-xs font-bold whitespace-nowrap transition-colors"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        Call Office
+                      </a>
                     ) : (
-                      <span className="text-[11px] font-semibold text-[#6B6475]">Contact directly</span>
+                      <span className="text-xs font-semibold text-[#6B6475]">Direct inquiry</span>
                     )}
                     <button
                       type="button"
                       onClick={() => setSelectedProfile(p)}
-                      className="rounded-full bg-[#F3EEF9] hover:bg-[#E4D9F2] text-[#5B2A86] px-4 py-2 text-xs font-bold cursor-pointer"
+                      className="rounded-xl border border-[#E4D9F2] bg-white hover:bg-[#F3EEF9] text-[#5B2A86] px-4 py-2 text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
                     >
                       Details
                     </button>
-                    {!p.isDemo && <button
+                    <button
                       type="button"
                       onClick={() => void toggleSave(p)}
+                      aria-label={saved ? t.savedProvider : t.saveProvider}
                       title={saved ? t.savedProvider : t.saveProvider}
-                      className={`ml-auto w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                      className={`ml-auto w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                         saved
-                          ? 'bg-[#EAF6EE] text-[#2E7D4F]'
-                          : 'bg-[#FAF8FD] text-[#6B6475] hover:text-[#5B2A86]'
+                          ? 'bg-[#EAF6EE] border-[#2E7D4F]/30 text-[#2E7D4F]'
+                          : 'bg-white border-[#E4D9F2] text-[#6B6475] hover:text-[#5B2A86]'
                       }`}
                     >
                       {saved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
-                    </button>}
+                    </button>
                   </div>
                 </article>
               );
@@ -458,8 +470,19 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             if (e.target === e.currentTarget) setSelectedProfile(null);
           }}
         >
-          <div className="bg-white rounded-2xl shadow-md max-w-lg w-full p-4 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-2">
+          <div className="bg-white rounded-2xl border border-[#E8E7E3] shadow-xl max-w-lg w-full overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="relative">
+              <ProviderVisualHeader provider={selectedProfile} heightClass="h-44 sm:h-48" />
+              <button
+                type="button"
+                onClick={() => setSelectedProfile(null)}
+                aria-label="Close details"
+                className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-black/55 hover:bg-black/75 text-white flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 overflow-y-auto">
               <div>
                 <h3 className="font-display font-bold text-lg text-[#1E1A24]">
                   {selectedProfile.name}
@@ -468,102 +491,97 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                   <StatusLabel status={selectedProfile.verificationStatus} />
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedProfile(null)}
-                className="text-[#6B6475] hover:text-[#1E1A24] cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-sm text-[#4A4453]">{selectedProfile.bio}</p>
-            {selectedProfile.parentProviderName && (
-              <p className="text-xs font-semibold text-[#5B2A86]">Member of {selectedProfile.parentProviderName}</p>
-            )}
-            {selectedProfile.isDemo && (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
-                DEMO ONLY — this is a fictional sample profile. It is not a real advocate, has no live contact details and cannot receive referrals.
-              </div>
-            )}
-            <div className="space-y-2 text-xs bg-[#FAF8FD] p-4 rounded-2xl">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-[#5B2A86]" />
-                <span>{selectedProfile.locationDetails || `${selectedProfile.town}, ${selectedProfile.district}`}</span>
-              </div>
-              {selectedProfile.phone && (
-                <div className="flex items-center gap-2">
-                  <Phone className="w-4 h-4 text-[#5B2A86]" />
-                  <a href={`tel:${selectedProfile.phone}`} className="font-bold text-[#5B2A86] underline">
-                    {selectedProfile.phone}
-                  </a>
-                </div>
+              <p className="text-sm text-[#4A4453] leading-relaxed">{selectedProfile.bio}</p>
+              {selectedProfile.parentProviderName && (
+                <p className="text-xs font-semibold text-[#5B2A86]">Member of {selectedProfile.parentProviderName}</p>
               )}
-              {selectedProfile.email && (
-                <div className="flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-[#5B2A86]" />
-                  <span>{selectedProfile.email}</span>
+              <div className="space-y-2.5 text-xs bg-[#FAF8FD] border border-[#E8E2EF] p-4 rounded-xl">
+                <div className="flex items-start gap-2">
+                  <Building2 className="w-4 h-4 text-[#5B2A86] shrink-0 mt-0.5" />
+                  <span>{selectedProfile.locationDetails || `${selectedProfile.town}, ${selectedProfile.district}`}</span>
                 </div>
-              )}
-              {selectedProfile.website && (
+                {selectedProfile.phone && (
+                  <div className="flex items-center gap-2">
+                    <Phone className="w-4 h-4 text-[#5B2A86] shrink-0" />
+                    <a href={`tel:${selectedProfile.phone}`} className="font-bold text-[#5B2A86] underline tabular-nums">
+                      {selectedProfile.phone}
+                    </a>
+                  </div>
+                )}
+                {selectedProfile.email && (
+                  <div className="flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-[#5B2A86] shrink-0" />
+                    <span>{selectedProfile.email}</span>
+                  </div>
+                )}
+                {selectedProfile.website && (
+                  <div className="flex items-center gap-2">
+                    <Globe className="w-4 h-4 text-[#5B2A86] shrink-0" />
+                    <a
+                      href={
+                        /^https?:\/\//i.test(selectedProfile.website)
+                          ? selectedProfile.website
+                          : `https://${selectedProfile.website}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#5B2A86] underline truncate"
+                    >
+                      {selectedProfile.website}
+                    </a>
+                  </div>
+                )}
+                {selectedProfile.contactPerson && (
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-[#5B2A86] shrink-0" />
+                    <span>Contact: {selectedProfile.contactPerson}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#5B2A86]" />
-                  <a
-                    href={
-                      /^https?:\/\//i.test(selectedProfile.website)
-                        ? selectedProfile.website
-                        : `https://${selectedProfile.website}`
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#5B2A86] underline"
-                  >
-                    {selectedProfile.website}
-                  </a>
+                  <Clock className="w-4 h-4 text-[#5B2A86] shrink-0" />
+                  <span>{selectedProfile.officeHours}</span>
                 </div>
-              )}
-              {selectedProfile.contactPerson && <div className="flex items-center gap-2"><UserCheck className="w-4 h-4 text-[#5B2A86]" /><span>Contact: {selectedProfile.contactPerson}</span></div>}
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#5B2A86]" />
-                <span>{selectedProfile.officeHours}</span>
+                <div className="flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-[#5B2A86] shrink-0" />
+                  <span>Languages: {selectedProfile.languages.join(', ')}</span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-[#5B2A86]" />
-                <span>Languages: {selectedProfile.languages.join(', ')}</span>
-              </div>
-            </div>
-            <p className="text-xs text-[#6B6475]">{selectedProfile.verificationSourceNote}</p>
-            {!selectedProfile.isDemo && selectedProfile.canReceivePlatformReferrals ? (
-              <div className="flex flex-wrap justify-end gap-2">
-                {selectedProfile.providerType === 'lawyer' && selectedProfile.verificationStatus === 'Verified' && selectedProfile.ownerUserId && (
+              <p className="text-xs text-[#6B6475]">{selectedProfile.verificationSourceNote}</p>
+              {selectedProfile.canReceivePlatformReferrals ? (
+                <div className="flex flex-wrap justify-end gap-2">
+                  {selectedProfile.providerType === 'lawyer' &&
+                    selectedProfile.verificationStatus === 'Verified' &&
+                    selectedProfile.ownerUserId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = selectedProfile;
+                          setSelectedProfile(null);
+                          onNavigate('/messages/?recipientType=lawyer&recipientId=' + encodeURIComponent(target.id));
+                        }}
+                        className="rounded-xl border border-[#5B2A86] px-4 py-2.5 text-xs font-bold text-[#5B2A86] cursor-pointer"
+                      >
+                        Message lawyer
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={() => {
                       const target = selectedProfile;
                       setSelectedProfile(null);
-                      onNavigate('/messages/?recipientType=lawyer&recipientId=' + encodeURIComponent(target.id));
+                      openReferralModal(target);
                     }}
-                    className="rounded-full border border-[#5B2A86] px-5 py-2.5 text-xs font-bold text-[#5B2A86] cursor-pointer"
+                    className="rounded-xl bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
                   >
-                    Message lawyer
+                    {t.requestReferral}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = selectedProfile;
-                    setSelectedProfile(null);
-                    openReferralModal(target);
-                  }}
-                  className="rounded-full bg-[#5B2A86] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
-                >
-                  {t.requestReferral}
-                </button>
-              </div>
-            ) : !selectedProfile.isDemo ? (
-              <p className="rounded-xl bg-[#FAF8FD] p-3 text-xs text-[#6B6475]">
-                This provider is listed as an external contact and is not yet receiving referrals through HakiConnect. Please contact them directly using the published details above and confirm current intake.
-              </p>
-            ) : null}
+                </div>
+              ) : (
+                <p className="rounded-xl bg-[#FAF8FD] p-3 text-xs text-[#6B6475]">
+                  Please contact this agency directly using the verified phone or email above to confirm local clinic hours and intake.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -613,7 +631,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                       setReferralTarget(null);
                       onNavigate('/account/cases/');
                     }}
-                    className="rounded-full bg-[#5B2A86] text-white px-5 py-2 text-xs font-bold cursor-pointer"
+                    className="rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-2.5 text-xs font-bold cursor-pointer transition-colors"
                   >
                     Track in Dashboard
                   </button>
@@ -668,14 +686,14 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                   <button
                     type="button"
                     onClick={() => setReferralTarget(null)}
-                    className="rounded-full border border-[#E4D9F2] px-4 py-2 text-xs font-semibold cursor-pointer"
+                    className="rounded-xl border border-[#E4D9F2] px-4 py-2.5 text-xs font-semibold cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={refSending}
-                    className="rounded-full bg-[#5B2A86] text-white px-5 py-2 text-xs font-bold cursor-pointer"
+                    className="rounded-xl bg-[#5B2A86] hover:bg-[#451E68] text-white px-5 py-2.5 text-xs font-bold cursor-pointer transition-colors"
                   >
                     {refSending ? 'Sending...' : 'Confirm Referral Request'}
                   </button>

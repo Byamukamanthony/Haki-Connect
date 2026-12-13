@@ -213,9 +213,12 @@ function readDb(): Database {
         }))
       : [];
 
-    const existingProviders = Array.isArray(parsed.providers) && parsed.providers.length > 0
+    const existingProvidersRaw = Array.isArray(parsed.providers) && parsed.providers.length > 0
       ? parsed.providers
       : [...INITIAL_PROVIDERS];
+    const existingProviders = existingProvidersRaw.filter(
+      (provider) => !provider.isDemo && !String(provider.id || '').startsWith('prov-demo-')
+    );
     // Ensure baseline provider records are present and refresh these public contact seeds once.
     const refreshedContactSeeds = new Set(['prov-fida-kampala', 'prov-jcu-kampala', 'prov-uls-lap']);
     for (const seed of INITIAL_PROVIDERS) {
@@ -689,6 +692,9 @@ async function hydrateProvidersFromFirestore(db: Database): Promise<void> {
       .filter((provider) => provider.ownerUserId && !storedIds.has(provider.id))
       .map((provider) => firestoreSetDocument('providers', provider.id, publicProviderForFirestore(provider)).catch(() => undefined)));
     for (const stored of storedProviders) {
+      if (Boolean(stored.isDemo) || String(stored.id || '').startsWith('prov-demo-')) {
+        continue;
+      }
       const restoredProvider = {
         id: String(stored.id),
         ownerUserId: stored.ownerUserId || undefined,
@@ -2814,8 +2820,11 @@ export async function createApp(options: { serverless?: boolean } = {}) {
 
     const db = readDb();
     await hydrateProvidersFromFirestore(db);
-    const providerById = new Map(db.providers.map((provider) => [provider.id, provider]));
-    let list = db.providers.map((p) => ({
+    const liveProviders = db.providers.filter(
+      (provider) => !provider.isDemo && !String(provider.id || '').startsWith('prov-demo-')
+    );
+    const providerById = new Map(liveProviders.map((provider) => [provider.id, provider]));
+    let list = liveProviders.map((p) => ({
       ...p,
       ...(p.parentProviderId && providerById.has(p.parentProviderId)
         ? { parentProviderName: providerById.get(p.parentProviderId)?.name }
