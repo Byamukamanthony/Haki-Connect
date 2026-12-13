@@ -2271,8 +2271,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     try {
       const storedProviders = await firestoreQuery('providers', [], 500);
       for (const stored of storedProviders) {
-        if (db.providers.some((provider) => provider.id === stored.id)) continue;
-        db.providers.push({
+        const restoredProvider = {
           id: String(stored.id),
           ownerUserId: stored.ownerUserId || undefined,
           parentProviderId: stored.parentProviderId || undefined,
@@ -2297,7 +2296,18 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           verificationStatus: stored.verificationStatus,
           verificationSourceNote: String(stored.verificationSourceNote || ''),
           lastVerifiedAt: String(stored.lastVerifiedAt || ''),
-        } as LegalProvider);
+        } as LegalProvider;
+        const existingIndex = db.providers.findIndex((provider) => provider.id === restoredProvider.id);
+        if (existingIndex >= 0) {
+          const privateStorageName = (db.providers[existingIndex] as LegalProvider & { certificateStorageName?: string }).certificateStorageName;
+          db.providers[existingIndex] = {
+            ...db.providers[existingIndex],
+            ...restoredProvider,
+            ...(privateStorageName ? { certificateStorageName: privateStorageName } : {}),
+          } as LegalProvider;
+        } else {
+          db.providers.push(restoredProvider);
+        }
       }
     } catch (error) {
       console.error('Persistent provider directory lookup unavailable:', error);
