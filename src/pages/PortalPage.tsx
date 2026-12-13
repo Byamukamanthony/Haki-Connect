@@ -21,6 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import AppShell from '../components/AppShell';
+import { auth } from '../firebase';
 import { useApp } from '../context/AppContext';
 import { LEGAL_SPECIALTIES, UGANDA_DISTRICTS } from '../data/legalCorpus';
 import type { LegalProvider, LegalSpecialty, ReferralRequest } from '../types';
@@ -30,7 +31,26 @@ interface PortalPageProps {
   onNavigate: (path: string) => void;
 }
 
-type DashboardTab = 'overview' | 'team' | 'referrals' | 'verification' | 'register';
+type DashboardTab = 'overview' | 'team' | 'referrals' | 'case-pool' | 'verification' | 'register';
+
+interface CasePoolItem {
+  id: string;
+  caseNumber: string;
+  disputeType: string;
+  district: string;
+  urgency: 'Urgent' | 'Standard';
+  summary: string;
+  matchingSpecialties: string[];
+  status: string;
+  createdAt: string;
+}
+
+interface CasePoolProfile {
+  id: string;
+  name: string;
+  specialties: string[];
+  parentProviderId: string;
+}
 
 const panel = 'rounded-2xl border border-[#E8E7E3] bg-white shadow-none';
 const field = 'w-full rounded-xl border border-[#E2DCEB] bg-[#FCFBFE] px-3 py-2.5 text-sm text-[#211A2B] outline-none focus:border-[#68409A] focus:ring-2 focus:ring-[#68409A]/10';
@@ -41,6 +61,10 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
   const { user, refreshAuth, t } = useApp();
   const [providers, setProviders] = useState<LegalProvider[]>([]);
   const [referrals, setReferrals] = useState<ReferralRequest[]>([]);
+  const [poolCases, setPoolCases] = useState<CasePoolItem[]>([]);
+  const [poolProfiles, setPoolProfiles] = useState<CasePoolProfile[]>([]);
+  const [poolMessage, setPoolMessage] = useState('');
+  const [claimingCaseId, setClaimingCaseId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -76,9 +100,12 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     else setLoading(true);
     setErrorMsg('');
     try {
-      const [pRes, rRes] = await Promise.all([
+      const firebaseToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+      const poolHeaders = firebaseToken ? { Authorization: `Bearer ${firebaseToken}` } : undefined;
+      const [pRes, rRes, poolRes] = await Promise.all([
         fetch('/api/providers'),
         user ? fetch('/api/referrals') : Promise.resolve(null),
+        user && poolHeaders ? fetch('/api/case-pool', { headers: poolHeaders }) : Promise.resolve(null),
       ]);
       if (!pRes.ok) throw new Error('Could not load provider profiles.');
       const pData = (await pRes.json()) as { providers?: LegalProvider[] };
@@ -89,6 +116,26 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
         setReferrals(rData.referrals || []);
       } else {
         setReferrals([]);
+      }
+      if (poolRes) {
+        const poolData = await poolRes.json().catch(() => ({})) as {
+          cases?: CasePoolItem[];
+          verifiedProfiles?: CasePoolProfile[];
+          error?: string;
+        };
+        if (poolRes.ok) {
+          setPoolCases(poolData.cases || []);
+          setPoolProfiles(poolData.verifiedProfiles || []);
+          setPoolMessage('');
+        } else {
+          setPoolCases([]);
+          setPoolProfiles([]);
+          setPoolMessage(poolData.error || 'Case Pool access is not available for this account yet.');
+        }
+      } else {
+        setPoolCases([]);
+        setPoolProfiles([]);
+        setPoolMessage(user ? 'Sign in again to check case-pool access.' : '');
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Network error loading institutional workspace.');
@@ -260,6 +307,37 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     }
   };
 
+  const handleClaimCase = async (item: CasePoolItem) => {
+    const profile = poolProfiles.find((p) => p.specialties.some((s) => item.matchingSpecialties.includes(s)));
+    if (!profile) {
+      setErrorMsg('No verified lawyer profile under this account matches this case.');
+      return;
+    }
+    setErrorMsg('');
+    setStatusMsg('');
+    setClaimingCaseId(item.id);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('Please sign in again to request this case.');
+      const res = await fetch(`/api/case-pool/${encodeURIComponent(item.id)}/claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ providerId: profile.id }),
+      });
+      const data = await res.json().catch(() => ({})) as { error?: string; status?: string };
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Could not request this case.');
+        return;
+      }
+      setStatusMsg(`Your request for ${item.caseNumber} is recorded. The citizen must consent before identifying details are shared.`);
+      await loadPortalData(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Network error requesting the case.');
+    } finally {
+      setClaimingCaseId(null);
+    }
+  };
+
   const handleDownloadCert = async (provider: LegalProvider) => {
     setErrorMsg('');
     setDownloadingCertId(provider.id);
@@ -294,6 +372,7 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     { id: 'overview', label: 'Overview', icon: FolderKanban },
     { id: 'team', label: 'Lawyers & organisations', icon: Users, count: myProfiles.length },
     { id: 'referrals', label: 'Referrals', icon: CalendarClock, count: incomingReferrals.length },
+    { id: 'case-pool', label: 'Case Pool', icon: BriefcaseBusiness, count: poolCases.filter((item) => item.status === 'Open').length },
     { id: 'verification', label: 'Credentials', icon: FileLock2, count: pendingProfiles.length },
     { id: 'register', label: 'Add profile', icon: Plus },
   ];
@@ -504,6 +583,53 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                   <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-[#211A2B]">Referrals</h2><p className="mt-1 text-xs text-[#766D80]">Track and update referrals.</p></div><span className="rounded-full bg-[#F2EDF8] px-3 py-1.5 text-[10px] font-bold text-[#5B2A86]">{incomingReferrals.length} total</span></div>
                   <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_210px]"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#91869C]" /><input value={referralQuery} onChange={(e) => setReferralQuery(e.target.value)} placeholder="Search reference, district, service…" className={`${field} pl-9`} /></div><div className="relative"><Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#91869C]" /><select value={referralFilter} onChange={(e) => setReferralFilter(e.target.value)} className={`${field} pl-9`}><option value="all">All statuses</option>{['Submitted', 'Acknowledged', 'Consultation Scheduled', 'Completed', 'Declined'].map((s) => <option key={s} value={s}>{s}</option>)}</select></div></div>
                   <div className="mt-4 space-y-3">{filteredReferrals.length ? filteredReferrals.map(renderReferralCard) : <div className="rounded-xl border border-dashed border-[#DED5E8] p-7 text-center text-xs text-[#81778B]">{incomingReferrals.length ? 'No referrals match your current search or status filter.' : 'No referrals have been assigned to your profiles yet.'}</div>}</div>
+                </section>
+              )}
+
+              {activeTab === 'case-pool' && (
+                <section className={`${panel} p-4`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-[#211A2B]">Verified lawyer case pool</h2>
+                      <p className="mt-1 max-w-2xl text-xs leading-5 text-[#766D80]">Review anonymised cases that match your registered practice areas. Personal details and the full report stay private unless the citizen separately agrees to share them.</p>
+                    </div>
+                    <button type="button" onClick={() => void loadPortalData(true)} disabled={refreshing} className={secondaryButton}><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
+                  </div>
+                  {poolMessage ? (
+                    <div className="mt-4 rounded-xl border border-dashed border-[#DED5E8] bg-[#FCFAFE] p-4 text-xs leading-5 text-[#766D80]">{poolMessage}</div>
+                  ) : poolCases.length ? (
+                    <div className="mt-4 space-y-3">
+                      {poolCases.map((item) => {
+                        const matchingProfile = poolProfiles.find((profile) => profile.specialties.some((s) => item.matchingSpecialties.includes(s)));
+                        const alreadyRequested = item.status !== 'Open';
+                        return (
+                          <article key={item.id} className="rounded-xl border border-[#E8E2EF] bg-white p-4">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wide text-[#766D80]">{item.caseNumber} · {item.disputeType}</p>
+                                <h3 className="mt-1 text-sm font-bold text-[#211A2B]">{item.district}</h3>
+                              </div>
+                              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${item.urgency === 'Urgent' ? 'bg-[#FFF1EF] text-[#9B3024]' : 'bg-[#F2EDF8] text-[#5B2A86]'}`}>{item.urgency}</span>
+                            </div>
+                            <p className="mt-2 text-xs leading-5 text-[#62596D]">{item.summary}</p>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE9F3] pt-3">
+                              <span className="text-[10px] text-[#81778B]">{item.matchingSpecialties.join(' · ')}</span>
+                              {alreadyRequested ? (
+                                <span className="rounded-full bg-[#F2EDF8] px-3 py-2 text-[10px] font-bold text-[#5B2A86]">Request sent · Awaiting citizen consent</span>
+                              ) : (
+                                <button type="button" disabled={!matchingProfile || claimingCaseId === item.id} onClick={() => void handleClaimCase(item)} className={primaryButton}>
+                                  {claimingCaseId === item.id ? 'Requesting…' : 'Request to assist'}
+                                </button>
+                              )}
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="mt-4 rounded-xl border border-dashed border-[#DED5E8] p-7 text-center text-xs text-[#81778B]">No open cases currently match your verified practice areas. Matching new cases will appear here.</div>
+                  )}
+                  <p className="mt-4 rounded-xl bg-[#F7F3FB] p-3 text-[10px] leading-4 text-[#665475]">A request is not an appointment or confirmation of representation. HakiConnect will not disclose the citizen’s identity, phone number, exact location or full report until the citizen gives separate consent.</p>
                 </section>
               )}
 
