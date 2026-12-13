@@ -53,6 +53,15 @@ interface SavedProviderBookmark {
   createdAt: string;
 }
 
+interface CaseAssignmentRequest {
+  id: string;
+  caseNumber: string;
+  disputeType: string;
+  district: string;
+  lawyerName: string;
+  requestedAt: string;
+}
+
 export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
   const { user, language, setLanguage, refreshAuth, logout, t } = useApp();
 
@@ -98,6 +107,8 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
     'guidance' | 'providers' | 'referrals' | 'assessments' | 'chats' | 'cases' | 'profile'
   >('guidance');
   const [cases, setCases] = useState<CaseItem[]>([]);
+  const [caseRequests, setCaseRequests] = useState<CaseAssignmentRequest[]>([]);
+  const [caseConsentBusyId, setCaseConsentBusyId] = useState<string | null>(null);
   const [savedGuidance, setSavedGuidance] = useState<SavedGuidanceItem[]>([]);
   const [savedProviders, setSavedProviders] = useState<SavedProviderBookmark[]>([]);
   const [referrals, setReferrals] = useState<ReferralRequest[]>([]);
@@ -120,12 +131,16 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
     setDashLoading(true);
     setDashError('');
     try {
-      const [cRes, sRes, rRes, aRes, fbCases] = await Promise.all([
+      const firebaseToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+      const [cRes, sRes, rRes, aRes, fbCases, requestRes] = await Promise.all([
         fetch('/api/cases'),
         fetch('/api/saved'),
         fetch('/api/referrals'),
         fetch('/api/assessments'),
         loadUserFirestoreCases().catch(() => []),
+        firebaseToken
+          ? fetch('/api/case-pool/my-requests', { headers: { Authorization: `Bearer ${firebaseToken}` } })
+          : Promise.resolve(null),
       ]);
       const cJson = cRes.ok ? ((await cRes.json()) as { cases: CaseItem[] }) : { cases: [] };
       const sJson = sRes.ok
@@ -147,6 +162,12 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
         if (!mergedCases.some((c) => c.id === fc.id)) mergedCases.push(fc);
       }
       setCases(mergedCases);
+      if (requestRes?.ok) {
+        const requestData = await requestRes.json() as { requests?: CaseAssignmentRequest[] };
+        setCaseRequests(requestData.requests || []);
+      } else {
+        setCaseRequests([]);
+      }
       setSavedGuidance(sJson.savedGuidance || []);
       setSavedProviders(sJson.savedProviders || []);
       setConversations(sJson.conversations || []);
@@ -438,6 +459,31 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
       setResetError('Network error while resetting password.');
     } finally {
       setResetBusy(false);
+    }
+  };
+
+  const respondToCaseRequest = async (caseId: string, consent: boolean) => {
+    setDashError('');
+    setDashMessage('');
+    setCaseConsentBusyId(caseId);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('Please sign in again to respond to the lawyer request.');
+      const res = await fetch(`/api/case-pool/${encodeURIComponent(caseId)}/consent`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ consent }),
+      });
+      const data = await res.json().catch(() => ({})) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Could not save your decision.');
+      setDashMessage(consent
+        ? 'You approved sharing your report and contact details with the requesting lawyer.'
+        : 'You declined the request. Your case is available for another verified lawyer to request.');
+      await loadDashboard();
+    } catch (error) {
+      setDashError(error instanceof Error ? error.message : 'Could not save your decision.');
+    } finally {
+      setCaseConsentBusyId(null);
     }
   };
 
@@ -1348,6 +1394,24 @@ export default function AccountPage({ mode, onNavigate }: AccountPageProps) {
 
           {dashTab === 'cases' && (
             <section className="space-y-3">
+              {caseRequests.length > 0 && (
+                <div className="rounded-2xl border border-[#DCCBEA] bg-[#FCFAFE] p-4 space-y-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#4B2B66]">Lawyer requests — your approval needed</h3>
+                    <p className="mt-1 text-xs leading-5 text-[#6B6475]">A verified lawyer has requested to assist with your case. Your full report and contact details remain private until you approve.</p>
+                  </div>
+                  {caseRequests.map((request) => (
+                    <article key={request.id} className="rounded-xl border border-[#E8E2EF] bg-white p-3">
+                      <p className="text-xs font-bold text-[#3B2B4B]">{request.caseNumber} · {request.disputeType}</p>
+                      <p className="mt-1 text-xs text-[#6B6475]">{request.lawyerName} · {request.district}</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" disabled={caseConsentBusyId === request.id} onClick={() => void respondToCaseRequest(request.id, true)} className="rounded-full bg-[#5B2A86] px-4 py-2 text-[11px] font-bold text-white disabled:opacity-50">{caseConsentBusyId === request.id ? 'Saving…' : 'Approve sharing details'}</button>
+                        <button type="button" disabled={caseConsentBusyId === request.id} onClick={() => void respondToCaseRequest(request.id, false)} className="rounded-full border border-[#E4D9F2] px-4 py-2 text-[11px] font-semibold text-[#5D5268] disabled:opacity-50">Decline</button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
               {cases.length === 0 ? (
                 <div className="rounded-2xl bg-white border border-[#E4D9F2] p-4 text-xs text-[#6B6475]">
                   No cases reported yet. Use Report Case to submit a Local Council / Police report.
