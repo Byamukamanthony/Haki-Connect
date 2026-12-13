@@ -2001,7 +2001,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       contactProvider.website || 'Use the provider details in the HakiConnect directory';
     const instructions = [
       `1. Contact ${contactProvider.name} using: ${contactDetails}. Call first to confirm current intake and office hours.`,
-      '2. Your request has been recorded in HakiConnect; it has not yet been delivered to or accepted by the external provider.',
+      '2. Your request is now visible in the provider’s HakiConnect portal, but the provider has not yet accepted it or confirmed representation.',
       `3. Ask whether they can take a ${specialty || provider.specialties[0] || 'legal'} matter in ${district}, and whether an advocate is available.`,
       '4. Share copies of relevant documents only after confirming the provider and a safe contact channel. Keep your originals.',
       (provider.offersLegalAid || contactProvider.offersLegalAid)
