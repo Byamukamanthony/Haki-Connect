@@ -2114,7 +2114,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     res.json({ providers: list });
   });
 
-  app.post('/api/providers/register', (req, res) => {
+  app.post('/api/providers/register', async (req, res) => {
     const user = getAuthenticatedUser(req);
     if (!user) {
       res.status(401).json({ error: 'Please sign in before registering a lawyer, firm, or legal aid profile.' });
@@ -2185,6 +2185,14 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         'Submitted via Lawyers & Firms Portal — awaiting Administrator & Practising Certificate review.',
       hasPrivateCertificate: false,
     };
+
+    try {
+      await firestoreSetDocument('providers', provider.id, publicProviderForFirestore(provider));
+    } catch (error) {
+      console.error('Provider profile persistence failed:', error);
+      res.status(503).json({ error: 'Your profile could not be securely saved. Please try again.' });
+      return;
+    }
 
     db.providers.push(provider);
     const dbUser = db.users.find((u) => u.id === user.id);
@@ -3086,7 +3094,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     });
   });
 
-  app.patch('/api/admin/providers/:id/verify', requireAdmin, (req, res) => {
+  app.patch('/api/admin/providers/:id/verify', requireAdmin, async (req, res) => {
     const adminUser = (req as express.Request & { adminUser: UserRecord }).adminUser;
     const status = req.body?.verificationStatus as VerificationStatus;
     const allowed: VerificationStatus[] = [
@@ -3136,6 +3144,13 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         `Your legal profile "${provider.name}" was updated to "${status}".`,
         '/portal/'
       );
+    }
+    try {
+      await firestoreSetDocument('providers', provider.id, publicProviderForFirestore(provider));
+    } catch (error) {
+      console.error('Verified provider profile sync failed:', error);
+      res.status(503).json({ error: 'The verification change could not be synced to the secure lawyer pool. Please retry.' });
+      return;
     }
     writeDb(db);
     res.json({ provider: { ...provider, certificateStorageName: undefined } });
