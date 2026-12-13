@@ -1695,12 +1695,17 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         res.status(401).json({ error: 'Please sign in again to access the lawyer case pool.' });
         return;
       }
-      const ownedProfiles = await firestoreQuery('providers', [{ field: 'ownerUserId', value: user.id }], 100);
-      const verifiedLawyers = ownedProfiles.filter((provider) =>
+      const allProfiles = await firestoreQuery('providers', [], 500);
+      const ownedProfiles = allProfiles.filter((provider) => provider.ownerUserId === user.id);
+      const ownedOrganisationIds = new Set(ownedProfiles
+        .filter((provider) => provider.providerType === 'law_firm' || provider.providerType === 'legal_aid_org')
+        .map((provider) => provider.id));
+      const verifiedLawyers = allProfiles.filter((provider) =>
         provider.providerType === 'lawyer' &&
         provider.verificationStatus === 'Verified' &&
         provider.isDemo !== true &&
-        Array.isArray(provider.specialties)
+        Array.isArray(provider.specialties) &&
+        (provider.ownerUserId === user.id || ownedOrganisationIds.has(String(provider.parentProviderId || '')))
       );
       if (verifiedLawyers.length === 0) {
         res.status(403).json({ error: 'The Case Pool is available to lawyers with a verified HakiConnect profile and active account.' });
@@ -1747,14 +1752,20 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       const providerId = sanitizeText(req.body?.providerId, 128);
       const providerDoc = await firestoreGetDocument('providers', providerId);
       const provider = providerDoc?.data;
+      const parentProfile = provider?.parentProviderId
+        ? await firestoreGetDocument('providers', String(provider.parentProviderId))
+        : null;
+      const managesProvider = provider && (
+        provider.ownerUserId === user.id || parentProfile?.data?.ownerUserId === user.id
+      );
       if (
         !provider ||
-        provider.ownerUserId !== user.id ||
+        !managesProvider ||
         provider.providerType !== 'lawyer' ||
         provider.verificationStatus !== 'Verified' ||
         provider.isDemo === true
       ) {
-        res.status(403).json({ error: 'Only the owner of a verified, non-demo lawyer profile can request this case.' });
+        res.status(403).json({ error: 'Only the owner or managing organisation of a verified, non-demo lawyer profile can request this case.' });
         return;
       }
       const caseDoc = await firestoreGetDocument('caseRecords', req.params.id);
@@ -1923,7 +1934,13 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         return;
       }
       const providerDoc = await firestoreGetDocument('providers', String(record.claimedByProviderId));
-      if (!providerDoc || providerDoc.data.ownerUserId !== user.id || providerDoc.data.verificationStatus !== 'Verified') {
+      const parentDoc = providerDoc?.data?.parentProviderId
+        ? await firestoreGetDocument('providers', String(providerDoc.data.parentProviderId))
+        : null;
+      const managesAssignedProfile = providerDoc && (
+        providerDoc.data.ownerUserId === user.id || parentDoc?.data?.ownerUserId === user.id
+      );
+      if (!providerDoc || !managesAssignedProfile || providerDoc.data.verificationStatus !== 'Verified') {
         res.status(403).json({ error: 'The verified lawyer profile linked to this request could not be confirmed.' });
         return;
       }
