@@ -7,6 +7,7 @@ const DirectoryPage = lazy(() => import('./pages/DirectoryPage'));
 const FindPage = lazy(() => import('./pages/FindPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const LawsPage = lazy(() => import('./pages/LawsPage'));
+const MessagesPage = lazy(() => import('./pages/MessagesPage'));
 const PortalPage = lazy(() => import('./pages/PortalPage'));
 const ReportPage = lazy(() => import('./pages/ReportPage'));
 const SupportPage = lazy(() => import('./pages/SupportPage'));
@@ -76,6 +77,9 @@ function RouterView({ quotaExceeded }: { quotaExceeded: boolean }) {
   }
   if (norm.startsWith('/directory/')) {
     return <DirectoryPage onNavigate={navigate} />;
+  }
+  if (norm.startsWith('/messages/')) {
+    return <MessagesPage onNavigate={navigate} />;
   }
   if (norm.startsWith('/find/')) {
     return <FindPage onNavigate={navigate} quotaExceeded={quotaExceeded} />;
