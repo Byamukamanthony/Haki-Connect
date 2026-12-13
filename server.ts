@@ -218,8 +218,23 @@ function readDb(): Database {
       : [...INITIAL_PROVIDERS];
     // Ensure baseline verified orgs are present if DB existed from Phase 1
     const providerIds = new Set(existingProviders.map((p) => p.id));
+    const refreshedContactSeeds = new Set(['prov-fida-kampala', 'prov-jcu-kampala', 'prov-uls-lap']);
     for (const seed of INITIAL_PROVIDERS) {
-      if (!providerIds.has(seed.id)) existingProviders.push(seed);
+      const existingIndex = existingProviders.findIndex((provider) => provider.id === seed.id);
+      if (existingIndex < 0) {
+        existingProviders.push(seed);
+      } else if (
+        refreshedContactSeeds.has(seed.id) &&
+        existingProviders[existingIndex].lastVerifiedAt !== seed.lastVerifiedAt
+      ) {
+        // One-time refresh of these published directory contacts; preserve ownership metadata.
+        existingProviders[existingIndex] = {
+          ...seed,
+          ...(existingProviders[existingIndex].ownerUserId
+            ? { ownerUserId: existingProviders[existingIndex].ownerUserId }
+            : {}),
+        };
+      }
     }
 
     const existingInstitutions = Array.isArray(parsed.institutions) && parsed.institutions.length > 0
