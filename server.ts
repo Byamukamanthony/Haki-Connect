@@ -774,7 +774,7 @@ async function generateWithGeminiStreaming(params: {
   throw lastErr instanceof Error ? lastErr : new Error('AI response unavailable.');
 }
 
-export function getProviderRecommendations(
+function getProviderRecommendations(
   question: string,
   district: string,
   providers: LegalProvider[]
@@ -863,7 +863,7 @@ export function getProviderRecommendations(
   });
 }
 
-async function createApp(options: { serverless?: boolean } = {}) {
+export async function createApp(options: { serverless?: boolean } = {}) {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
