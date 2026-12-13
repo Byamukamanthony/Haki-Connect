@@ -2239,11 +2239,6 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     const verifiedOnly = req.query?.verifiedOnly === 'true';
 
     const db = readDb();
-    // Mirror any profiles currently present in the application store so the secure case pool can
-    // apply verification, ownership, practice-area and parent-organisation checks in Firestore.
-    await Promise.all(db.providers.filter((provider) => provider.ownerUserId).map((provider) =>
-      firestoreSetDocument('providers', provider.id, publicProviderForFirestore(provider)).catch(() => undefined)
-    ));
     const providerById = new Map(db.providers.map((provider) => [provider.id, provider]));
     let list = db.providers.map((p) => ({
       ...p,
