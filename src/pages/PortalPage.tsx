@@ -221,9 +221,13 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
     }
     setRegistering(true);
     try {
+      const firebaseToken = await auth.currentUser?.getIdToken().catch(() => undefined);
       const res = await fetch('/api/providers/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(firebaseToken ? { Authorization: `Bearer ${firebaseToken}` } : {}),
+        },
         body: JSON.stringify({
           name,
           providerType,
