@@ -872,13 +872,24 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                             {provider.referralNotes && (
                               <p className="text-[11px] leading-relaxed text-[#6B6475]">{provider.referralNotes}</p>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => onNavigate(`/directory/?providerId=${encodeURIComponent(provider.id)}`)}
-                              className="rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-3.5 py-2 text-[11px] font-bold cursor-pointer"
-                            >
-                              {provider.canReceivePlatformReferrals ? 'Request referral' : 'View contact details'}
-                            </button>
+                            <div className="flex flex-wrap gap-2">
+                              {provider.providerType === 'lawyer' && provider.verificationStatus === 'Verified' && provider.canReceivePlatformReferrals && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNavigate('/messages/?recipientType=lawyer&recipientId=' + encodeURIComponent(provider.id))}
+                                  className="rounded-full border border-[#5B2A86] px-3.5 py-2 text-[11px] font-bold text-[#5B2A86] cursor-pointer"
+                                >
+                                  Message lawyer
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onNavigate('/directory/?providerId=' + encodeURIComponent(provider.id))}
+                                className="rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-3.5 py-2 text-[11px] font-bold cursor-pointer"
+                              >
+                                {provider.canReceivePlatformReferrals ? 'Request referral' : 'View contact details'}
+                              </button>
+                            </div>
                           </article>
                         ))}
                       </div>
