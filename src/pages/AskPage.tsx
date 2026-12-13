@@ -829,7 +829,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                 <div key={msg.id} className="rounded-2xl bg-[#F6F0FA] border border-[#E2D4EB] p-5 sm:p-6 space-y-4">
                   {msg.crisisAlert && (
                     <div className="rounded-xl bg-[#FDF1EF] px-3.5 py-2.5 text-xs font-bold text-[#8A1F11]">
-                      Urgent Help: Police 999 / 112 · Sauti 116 · LASPNET 0800 100 155
+                      Urgent Help: Police 999 / 112 · Sauti 116 · LASPNET +256 393 513733
                     </div>
                   )}
 
