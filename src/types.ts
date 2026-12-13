@@ -100,6 +100,7 @@ export interface ProviderRecommendation {
   email: string;
   website?: string;
   parentProviderName?: string;
+  contactPerson?: string;
   referralNotes?: string;
   verificationStatus: VerificationStatus;
 }
@@ -110,6 +111,7 @@ export interface LegalProvider {
   /** Parent law firm or legal-aid organisation when this is a lawyer profile managed by that institution. */
   parentProviderId?: string;
   parentProviderName?: string;
+  contactPerson?: string;
   /** Demo records are fictional and must never accept referrals or be shown as real contacts. */
   isDemo?: boolean;
   /** Publicly confirmed districts served by this provider, where known. */
