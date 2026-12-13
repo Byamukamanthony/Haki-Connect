@@ -570,6 +570,7 @@ export const INITIAL_PROVIDERS: LegalProvider[] = [
     proBonoNotes: 'Legal-aid project supporting vulnerable people. Confirm eligibility and current case coverage directly with the branch.',
     languages: ['English', 'Luganda', 'Kiswahili', 'Acholi'],
     phone: '0789 856805',
+    contactPerson: 'Enen Ambrose (Legal Officer)',
     email: '',
     website: 'https://uls.or.ug',
     officeHours: 'Call first to confirm availability.',
