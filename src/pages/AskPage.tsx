@@ -214,6 +214,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const recognizerRef = useRef<any>(null);
 
@@ -222,12 +223,19 @@ export default function AskPage({ onNavigate }: AskPageProps) {
   }, [appLanguage]);
 
   useEffect(() => {
+    if (loading) return;
     try {
       sessionStorage.setItem('hakiChatMessages', JSON.stringify(messages));
     } catch {
       // ignore
     }
-  }, [messages]);
+  }, [messages, loading]);
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages, loading]);
 
   const sendPrompt = async (promptText: string, fileArg: File | null = null, allowAutoRetry = true) => {
     const trimmed = promptText.trim();
@@ -767,7 +775,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
           )}
 
           {/* Conversation Viewport */}
-          <div className="min-h-0 flex-1 px-4 sm:px-6 py-5 space-y-5 overflow-y-auto overscroll-contain">
+          <div ref={chatScrollRef} className="min-h-0 flex-1 px-4 sm:px-6 py-5 space-y-5 overflow-y-auto overscroll-contain">
             {messages.length === 0 && !loading && (
               <div className="max-w-xl mx-auto py-6 sm:py-10 space-y-6">
                 <div className="text-center space-y-1.5">

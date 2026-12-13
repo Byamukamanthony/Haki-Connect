@@ -790,7 +790,7 @@ function buildUgandanLegalSystemPrompt(language: string, question: string): stri
     basePrompt = [
       'You are HakiConnect, a clear, empathetic Ugandan legal information assistant. Motto: "Justice closer to home."',
       `Respond exclusively in ${language}, using everyday language and explaining Ugandan legal terms simply.`,
-      'Give complete, useful answers with the same practical detail as a careful legal consultation, not one-line summaries. Keep the opening direct, then explain the relevant Ugandan legal rule, cite the Act and section/article only when verified, apply the rule to the facts the user gave, describe realistic options and step-by-step actions, flag important deadlines or risks, and state what facts are still needed. Use clear headings or numbered steps when they improve readability. Be thorough but avoid repetition, filler, and irrelevant law; scale the length to the complexity of the question. Do not omit important qualifications merely to be brief. Ask one focused clarifying question only when a missing fact materially changes the answer.',
+      'Be fast, crisp, and scannable while staying legally accurate: open immediately with a direct 1-2 sentence answer, then give the relevant Ugandan legal rule (citing Act and section/article only when verified), realistic numbered next steps, key deadlines or risks, and what fact (if any) would change the advice. Aim for concise, high-signal clarity (around 180-350 words for standard questions; expand only for complex disputes or attached documents). Ask at most one focused clarifying question only when needed.',
       'Use only current, verified Ugandan law and the supplied legal references. Treat the supplied summaries as research aids, not as a substitute for the text of the Act or current Gazette amendments. Never invent statutes, section numbers, court cases, deadlines, penalties, or contact details. If a source is outdated, incomplete, or conflicts with another source, disclose that limitation and avoid stating the disputed point as settled law.',
       'Never confuse Police Bond and Court Bail: Police Bond is free and granted at a police station before court; Court Bail is granted by a court after charge. Never tell users to pay for Police Bond. Court payments must use official channels and receipts.',
       'For arrest or detention, prioritize the 48-hour court-production rule, reasons for arrest, access to a lawyer and family/doctor, free Police Bond, and how to seek Court Bail. Explain remand deadlines only when relevant to the question.',
@@ -907,6 +907,7 @@ function shouldUseMapsGrounding(question: string): boolean {
 
 const modelCooldownUntil = new Map<string, number>();
 const MODEL_COOLDOWN_MS = 120_000;
+let mapsGroundingCooldownUntil = 0;
 
 function markModelDegraded(model: string, err: unknown): void {
   const msg = err instanceof Error ? err.message : String(err);
@@ -914,7 +915,7 @@ function markModelDegraded(model: string, err: unknown): void {
   if (
     status === 503 ||
     status === 429 ||
-    /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|try again later|DEADLINE_EXCEEDED|timeout/i.test(msg)
+    /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|try again later|DEADLINE_EXCEEDED|timeout|timed out/i.test(msg)
   ) {
     modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
   }
@@ -922,17 +923,19 @@ function markModelDegraded(model: string, err: unknown): void {
 
 function getPrioritizedModels(): Array<{ model: string; thinking: boolean }> {
   const now = Date.now();
-  const hydrogenCool = (modelCooldownUntil.get('gemini-4-hydrogen') || 0) > now;
   const liteCool = (modelCooldownUntil.get('gemini-3.5-flash-lite') || 0) > now;
-  if (hydrogenCool && !liteCool) {
+  const hydrogenCool = (modelCooldownUntil.get('gemini-4-hydrogen') || 0) > now;
+  // Default to gemini-3.5-flash-lite for sub-second TTFT streaming speed (~0.5-1.8s total);
+  // automatically fail over to gemini-4-hydrogen when lite is in cooldown.
+  if (liteCool && !hydrogenCool) {
     return [
-      { model: 'gemini-3.5-flash-lite', thinking: false },
       { model: 'gemini-4-hydrogen', thinking: true },
+      { model: 'gemini-3.5-flash-lite', thinking: false },
     ];
   }
   return [
-    { model: 'gemini-4-hydrogen', thinking: true },
     { model: 'gemini-3.5-flash-lite', thinking: false },
+    { model: 'gemini-4-hydrogen', thinking: true },
   ];
 }
 
@@ -987,9 +990,49 @@ function formatUserFriendlyAiError(err: unknown, context: 'assistant' | 'maps' =
 async function waitWithKeepAlive(delayMs: number, onKeepAlive?: () => void): Promise<void> {
   if (delayMs <= 0) return;
   onKeepAlive?.();
-  const jitter = Math.floor(Math.random() * 180);
+  const jitter = Math.floor(Math.random() * 140);
   await new Promise((resolve) => setTimeout(resolve, delayMs + jitter));
   onKeepAlive?.();
+}
+
+async function tryGoogleMapsGrounding(params: {
+  systemInstruction: string;
+  contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }>;
+  latLng?: { latitude: number; longitude: number };
+}): Promise<{ text: string; mapLinks: MapGroundingLink[] } | null> {
+  if (Date.now() < mapsGroundingCooldownUntil) {
+    return null;
+  }
+  const { systemInstruction, contents, latLng } = params;
+  try {
+    const grounded = await withAttemptTimeout(
+      ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents,
+        config: {
+          systemInstruction,
+          tools: [{ googleMaps: {} }],
+          ...(latLng ? { toolConfig: { retrievalConfig: { latLng } } } : {}),
+        },
+      }),
+      6_000,
+      'Maps grounding'
+    );
+    const text = grounded.text?.trim();
+    if (text) {
+      return { text, mapLinks: extractMapsGroundingLinks(grounded) };
+    }
+    return null;
+  } catch (err) {
+    if (isPermanentGeminiError(err)) {
+      throw err;
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/429|RESOURCE_EXHAUSTED|quota|not supported/i.test(msg)) {
+      mapsGroundingCooldownUntil = Date.now() + 5 * 60_000;
+    }
+    return null;
+  }
 }
 
 async function generateWithGeminiResilience(params: {
@@ -1002,30 +1045,8 @@ async function generateWithGeminiResilience(params: {
   const { systemInstruction, contents, latLng, useMapsGrounding, onKeepAlive } = params;
 
   if (useMapsGrounding) {
-    try {
-      const grounded = await withAttemptTimeout(
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents,
-          config: {
-            systemInstruction,
-            tools: [{ googleMaps: {} }],
-            ...(latLng ? { toolConfig: { retrievalConfig: { latLng } } } : {}),
-          },
-        }),
-        14_000,
-        'Maps grounding'
-      );
-      const text = grounded.text?.trim();
-      if (text) {
-        return { text, mapLinks: extractMapsGroundingLinks(grounded) };
-      }
-    } catch (err) {
-      if (isPermanentGeminiError(err)) {
-        throw err;
-      }
-      // Fall back to standard text models if Google Maps grounding hits quota or temporary unavailability
-    }
+    const grounded = await tryGoogleMapsGrounding({ systemInstruction, contents, latLng });
+    if (grounded) return grounded;
   }
 
   let lastErr: unknown;
@@ -1033,9 +1054,9 @@ async function generateWithGeminiResilience(params: {
   const attempts: Array<{ model: string; thinking: boolean; delayMs: number }> = [
     { ...primary, delayMs: 0 },
     { ...secondary, delayMs: 0 },
-    { ...primary, delayMs: 650 },
-    { ...secondary, delayMs: 1200 },
-    { ...primary, delayMs: 2000 },
+    { ...primary, delayMs: 500 },
+    { ...secondary, delayMs: 1000 },
+    { ...primary, delayMs: 1600 },
   ];
 
   for (const step of attempts) {
@@ -1050,7 +1071,7 @@ async function generateWithGeminiResilience(params: {
             ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           },
         }),
-        16_000,
+        step.model === 'gemini-3.5-flash-lite' ? 9_000 : 14_000,
         step.model
       );
       const text = res.text?.trim();
@@ -1081,27 +1102,21 @@ async function generateWithGeminiStreaming(params: {
 }): Promise<{ text: string; mapLinks: MapGroundingLink[] }> {
   const { systemInstruction, contents, latLng, useMapsGrounding, onChunk, onReset, onKeepAlive } = params;
 
-  // Maps grounding returns place metadata with the completed response; preserve that path.
   if (useMapsGrounding) {
-    const result = await generateWithGeminiResilience({
-      systemInstruction,
-      contents,
-      latLng,
-      useMapsGrounding,
-      onKeepAlive,
-    });
-    if (result.text) onChunk(result.text);
-    return result;
+    const grounded = await tryGoogleMapsGrounding({ systemInstruction, contents, latLng });
+    if (grounded) {
+      onChunk(grounded.text);
+      return grounded;
+    }
+    // If Maps grounding is unavailable or rate-limited, immediately stream a fast response below.
   }
 
-  // Try streaming across active models with cooldown-aware routing & backoff.
-  // If a transient 503 interrupts a stream mid-response, reset partial text and fail over cleanly.
   const [primary, secondary] = getPrioritizedModels();
   const streamAttempts: Array<{ model: string; thinking: boolean; delayMs: number }> = [
     { ...primary, delayMs: 0 },
     { ...secondary, delayMs: 0 },
-    { ...secondary, delayMs: 650 },
-    { ...primary, delayMs: 1200 },
+    { ...primary, delayMs: 500 },
+    { ...secondary, delayMs: 1000 },
   ];
   let lastErr: unknown;
 
@@ -1118,7 +1133,7 @@ async function generateWithGeminiStreaming(params: {
             ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           },
         }),
-        14_000,
+        step.model === 'gemini-3.5-flash-lite' ? 8_000 : 12_000,
         `${step.model} stream`
       );
       for await (const chunk of stream) {
@@ -1144,9 +1159,8 @@ async function generateWithGeminiStreaming(params: {
     }
   }
 
-  // Final non-streaming fallback if stream endpoints hit transient demand spikes
-  await waitWithKeepAlive(1600, onKeepAlive);
-  for (const step of [secondary, primary]) {
+  await waitWithKeepAlive(1200, onKeepAlive);
+  for (const step of [primary, secondary]) {
     try {
       const res = await withAttemptTimeout(
         ai.models.generateContent({
@@ -1157,7 +1171,7 @@ async function generateWithGeminiStreaming(params: {
             ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
           },
         }),
-        16_000,
+        step.model === 'gemini-3.5-flash-lite' ? 9_000 : 14_000,
         `${step.model} fallback`
       );
       const fallbackText = res.text?.trim();
