@@ -3376,6 +3376,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     }
 
     const db = readDb();
+    await hydrateProvidersFromFirestore(db);
     const provider = db.providers.find((p) => p.id === req.params.id);
     if (!provider) {
       res.status(404).json({ error: 'Provider not found.' });
