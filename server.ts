@@ -684,6 +684,10 @@ async function linkGuestFirestoreCases(guestToken: string | undefined, userId: s
 async function hydrateProvidersFromFirestore(db: Database): Promise<void> {
   try {
     const storedProviders = await firestoreQuery('providers', [], 500);
+    const storedIds = new Set(storedProviders.map((provider) => String(provider.id)));
+    await Promise.all(db.providers
+      .filter((provider) => provider.ownerUserId && !storedIds.has(provider.id))
+      .map((provider) => firestoreSetDocument('providers', provider.id, publicProviderForFirestore(provider)).catch(() => undefined)));
     for (const stored of storedProviders) {
       const restoredProvider = {
         id: String(stored.id),
