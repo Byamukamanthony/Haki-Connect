@@ -877,7 +877,7 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                               onClick={() => onNavigate(`/directory/?providerId=${encodeURIComponent(provider.id)}`)}
                               className="rounded-full bg-[#5B2A86] hover:bg-[#451E68] text-white px-3.5 py-2 text-[11px] font-bold cursor-pointer"
                             >
-                              View / request referral
+                              {provider.canReceivePlatformReferrals ? 'Request referral' : 'View contact details'}
                             </button>
                           </article>
                         ))}
