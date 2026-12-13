@@ -1773,7 +1773,6 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           organisation: String(p.parentProviderName || ''),
           district: String(p.district || ''),
           specialties: Array.isArray(p.specialties) ? p.specialties : [],
-          ownerUserId: String(p.ownerUserId),
           verificationStatus: 'Verified',
         }));
       const lcChairpersons = chairpersons
@@ -1785,7 +1784,6 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           organisation: [p.village, p.parish, p.subCounty].filter(Boolean).join(', '),
           district: String(p.district || ''),
           specialties: ['Community mediation', 'Local Council guidance'],
-          ownerUserId: String(p.ownerUserId),
           verificationStatus: 'Verified',
         }));
       res.json({ recipients: [...lawyers, ...lcChairpersons] });
@@ -1931,7 +1929,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         participantB: participantIds[1],
         participantIds,
         clientId: user.id,
-        clientName: user.email || 'HakiConnect client',
+        clientName: 'HakiConnect client',
         professionalUserId,
         professionalName: String(professional.name || 'Legal support contact'),
         recipientId,
@@ -1989,7 +1987,6 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           body: String(item.body || ''),
           createdAt: String(item.createdAt),
         }));
-      const unread = ordered.filter((item) => item.senderId !== user.id);
       const updated = { ...conversation.data, ['unreadFor_' + user.id]: 0 };
       await firestoreSetDocument('chatConversations', req.params.id, updated, conversation.updateTime).catch(() => undefined);
       res.json({ messages: ordered });
@@ -2021,9 +2018,22 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         res.status(409).json({ error: 'This conversation has no other participant.' });
         return;
       }
+      const professionalDoc = conversation.data.recipientType === 'lawyer'
+        ? await firestoreGetDocument('providers', String(conversation.data.recipientId))
+        : await firestoreGetDocument('communityContacts', String(conversation.data.recipientId));
+      if (
+        !professionalDoc ||
+        professionalDoc.data.verificationStatus !== 'Verified' ||
+        (conversation.data.recipientType === 'lawyer' &&
+          (professionalDoc.data.providerType !== 'lawyer' || professionalDoc.data.isDemo === true)) ||
+        professionalDoc.data.ownerUserId !== conversation.data.professionalUserId
+      ) {
+        res.status(403).json({ error: 'Messaging is paused because this professional profile is no longer verified.' });
+        return;
+      }
       const now = new Date().toISOString();
       const messageId = crypto.randomUUID();
-      const senderName = user.email || 'HakiConnect user';
+      const senderName = 'HakiConnect member';
       const message = {
         id: messageId,
         conversationId: req.params.id,
@@ -2040,7 +2050,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         lastMessageAt: now,
         ['unreadFor_' + recipientUserId]: Number(conversation.data['unreadFor_' + recipientUserId] || 0) + 1,
       };
-      await firestoreSetDocument('chatConversations', req.params.id, updatedConversation, conversation.updateTime);
+      await firestoreSetDocument('chatConversations', req.params.id, updatedConversation);
       const notificationId = crypto.randomUUID();
       await firestoreSetDocument('users/' + recipientUserId + '/notifications', notificationId, {
         id: notificationId,
