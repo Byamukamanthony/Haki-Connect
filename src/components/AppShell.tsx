@@ -59,6 +59,7 @@ export default function AppShell({
   const secondaryNav = [
     { path: '/report/', label: t.nav.report, icon: FileWarning },
     { path: '/find/', label: t.nav.find, icon: MapPin },
+    { path: '/messages/', label: 'Messages', icon: MessageSquareText },
     { path: '/account/cases/', label: t.nav.dashboard, icon: LayoutDashboard },
     { path: '/portal/', label: t.nav.portal, icon: Briefcase },
     ...(user?.role === 'admin' ? [{ path: '/admin/', label: t.nav.admin, icon: ShieldCheck }] : []),
