@@ -691,9 +691,21 @@ function publicProviderForFirestore(provider: LegalProvider): Record<string, unk
     town: provider.town,
     specialties: provider.specialties,
     offersLegalAid: provider.offersLegalAid,
+    proBonoNotes: provider.proBonoNotes || '',
     serviceDistricts: provider.serviceDistricts || [],
+    locationDetails: provider.locationDetails || '',
+    phone: provider.phone || '',
+    email: provider.email || '',
+    website: provider.website || '',
+    officeHours: provider.officeHours || '',
+    bio: provider.bio || '',
+    languages: provider.languages || [],
+    ulsRollNumber: provider.ulsRollNumber || '',
+    hasPrivateCertificate: Boolean(provider.hasPrivateCertificate),
     isDemo: Boolean(provider.isDemo),
     verificationStatus: provider.verificationStatus,
+    verificationSourceNote: provider.verificationSourceNote || '',
+    lastVerifiedAt: provider.lastVerifiedAt || '',
     updatedAt: new Date().toISOString(),
   };
 }
@@ -2256,6 +2268,40 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     const verifiedOnly = req.query?.verifiedOnly === 'true';
 
     const db = readDb();
+    try {
+      const storedProviders = await firestoreQuery('providers', [], 500);
+      for (const stored of storedProviders) {
+        if (db.providers.some((provider) => provider.id === stored.id)) continue;
+        db.providers.push({
+          id: String(stored.id),
+          ownerUserId: stored.ownerUserId || undefined,
+          parentProviderId: stored.parentProviderId || undefined,
+          name: String(stored.name || 'Legal provider'),
+          providerType: stored.providerType,
+          district: String(stored.district || ''),
+          town: String(stored.town || ''),
+          locationDetails: String(stored.locationDetails || ''),
+          specialties: Array.isArray(stored.specialties) ? stored.specialties : [],
+          offersLegalAid: Boolean(stored.offersLegalAid),
+          proBonoNotes: String(stored.proBonoNotes || ''),
+          serviceDistricts: Array.isArray(stored.serviceDistricts) ? stored.serviceDistricts : [],
+          languages: Array.isArray(stored.languages) ? stored.languages : ['English'],
+          phone: String(stored.phone || ''),
+          email: String(stored.email || ''),
+          website: String(stored.website || ''),
+          officeHours: String(stored.officeHours || ''),
+          bio: String(stored.bio || ''),
+          ulsRollNumber: String(stored.ulsRollNumber || ''),
+          hasPrivateCertificate: Boolean(stored.hasPrivateCertificate),
+          isDemo: Boolean(stored.isDemo),
+          verificationStatus: stored.verificationStatus,
+          verificationSourceNote: String(stored.verificationSourceNote || ''),
+          lastVerifiedAt: String(stored.lastVerifiedAt || ''),
+        } as LegalProvider);
+      }
+    } catch (error) {
+      console.error('Persistent provider directory lookup unavailable:', error);
+    }
     const providerById = new Map(db.providers.map((provider) => [provider.id, provider]));
     let list = db.providers.map((p) => ({
       ...p,
