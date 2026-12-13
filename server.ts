@@ -1577,36 +1577,41 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         }).catch(() => undefined);
       }
 
-      const allProviders = await firestoreQuery('providers', [], 500);
-      const notifiedOwners = new Set<string>();
-      for (const provider of allProviders) {
-        if (
-          provider.providerType !== 'lawyer' ||
-          provider.verificationStatus !== 'Verified' ||
-          provider.isDemo === true ||
-          !provider.ownerUserId ||
-          !Array.isArray(provider.specialties) ||
-          !provider.specialties.some((item: string) => matchingSpecialties.includes(item))
-        ) continue;
-        const ownerIds = [provider.ownerUserId];
-        if (provider.parentProviderId) {
-          const parent = await firestoreGetDocument('providers', String(provider.parentProviderId));
-          if (parent?.data?.ownerUserId) ownerIds.push(parent.data.ownerUserId);
+      try {
+        const allProviders = await firestoreQuery('providers', [], 500);
+        const notifiedOwners = new Set<string>();
+        for (const provider of allProviders) {
+          if (
+            provider.providerType !== 'lawyer' ||
+            provider.verificationStatus !== 'Verified' ||
+            provider.isDemo === true ||
+            !provider.ownerUserId ||
+            !Array.isArray(provider.specialties) ||
+            !provider.specialties.some((item: string) => matchingSpecialties.includes(item))
+          ) continue;
+          const ownerIds = [provider.ownerUserId];
+          if (provider.parentProviderId) {
+            const parent = await firestoreGetDocument('providers', String(provider.parentProviderId));
+            if (parent?.data?.ownerUserId) ownerIds.push(parent.data.ownerUserId);
+          }
+          for (const ownerId of ownerIds) {
+            if (!ownerId || notifiedOwners.has(ownerId)) continue;
+            notifiedOwners.add(ownerId);
+            const notificationId = crypto.randomUUID();
+            await firestoreSetDocument('users/' + ownerId + '/notifications', notificationId, {
+              id: notificationId,
+              userId: ownerId,
+              title: 'New case matches your practice area',
+              body: 'A new anonymised ' + disputeType.toLowerCase() + ' case is available in ' + district + '. Open the Case Pool to review it.',
+              read: false,
+              linkPath: '/portal/?tab=case-pool',
+              createdAt: newCase.createdAt,
+            });
+          }
         }
-        for (const ownerId of ownerIds) {
-          if (!ownerId || notifiedOwners.has(ownerId)) continue;
-          notifiedOwners.add(ownerId);
-          const notificationId = crypto.randomUUID();
-          await firestoreSetDocument('users/' + ownerId + '/notifications', notificationId, {
-            id: notificationId,
-            userId: ownerId,
-            title: 'New case matches your practice area',
-            body: 'A new anonymised ' + disputeType.toLowerCase() + ' case is available in ' + district + '. Open the Case Pool to review it.',
-            read: false,
-            linkPath: '/portal/?tab=case-pool',
-            createdAt: newCase.createdAt,
-          });
-        }
+      } catch (notificationError) {
+        // A notification fan-out problem must not invalidate a report already saved durably.
+        console.error('Lawyer case notification fan-out failed:', notificationError);
       }
     } catch (error) {
       console.error('Secure case-pool persistence failed:', error);
