@@ -1779,6 +1779,129 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     }
   });
 
+
+  app.get('/api/case-pool/my-requests', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Please sign in to review case-assistance requests.' });
+        return;
+      }
+      const reports = await firestoreQuery('caseRecords', [{ field: 'userId', value: user.id }], 200);
+      const requests = reports
+        .filter((item) => item.poolStatus === 'Awaiting citizen consent')
+        .map((item) => ({
+          id: item.id,
+          caseNumber: item.caseNumber,
+          disputeType: item.disputeType,
+          district: item.district,
+          lawyerName: item.claimedByProviderName || 'A verified HakiConnect lawyer',
+          requestedAt: item.claimedAt,
+        }));
+      res.json({ requests });
+    } catch (error) {
+      console.error('Citizen case requests load failed:', error);
+      res.status(503).json({ error: 'Could not load lawyer requests right now.' });
+    }
+  });
+
+  app.patch('/api/case-pool/:id/consent', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Please sign in to respond to this request.' });
+        return;
+      }
+      const caseDoc = await firestoreGetDocument('caseRecords', req.params.id);
+      if (!caseDoc || caseDoc.data.userId !== user.id) {
+        res.status(404).json({ error: 'Case request not found.' });
+        return;
+      }
+      const record = caseDoc.data;
+      if (record.poolStatus !== 'Awaiting citizen consent') {
+        res.status(409).json({ error: 'This request is no longer awaiting your response.' });
+        return;
+      }
+      const consent = req.body?.consent === true;
+      const now = new Date().toISOString();
+      const updated = consent
+        ? { ...record, poolStatus: 'Assigned', citizenConsent: true, consentedAt: now }
+        : {
+            ...record,
+            poolStatus: 'Open',
+            claimedByProviderId: '',
+            claimedByProviderName: '',
+            claimedByUserId: '',
+            claimedAt: '',
+            citizenConsent: false,
+            consentedAt: now,
+          };
+      try {
+        await firestoreSetDocument('caseRecords', req.params.id, updated, caseDoc.updateTime);
+      } catch {
+        res.status(409).json({ error: 'This request changed while you were responding. Refresh and try again.' });
+        return;
+      }
+      const lawyerUserId = record.claimedByUserId;
+      if (lawyerUserId) {
+        const notificationId = crypto.randomUUID();
+        await firestoreSetDocument('users/' + lawyerUserId + '/notifications', notificationId, {
+          id: notificationId,
+          userId: lawyerUserId,
+          title: consent ? 'Citizen approved case contact' : 'Citizen declined case request',
+          body: consent
+            ? 'The citizen approved sharing the report and contact details for ' + record.caseNumber + '. Open the Case Pool to access the authorised details.'
+            : 'The citizen declined the request for ' + record.caseNumber + '. The case has returned to the open pool.',
+          read: false,
+          linkPath: '/portal/?tab=case-pool',
+          createdAt: now,
+        });
+      }
+      res.json({ ok: true, status: consent ? 'Assigned' : 'Open' });
+    } catch (error) {
+      console.error('Citizen consent update failed:', error);
+      res.status(503).json({ error: 'Could not save your decision. Please try again.' });
+    }
+  });
+
+  app.get('/api/case-pool/:id/details', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Please sign in again.' });
+        return;
+      }
+      const caseDoc = await firestoreGetDocument('caseRecords', req.params.id);
+      if (!caseDoc) {
+        res.status(404).json({ error: 'Case not found.' });
+        return;
+      }
+      const record = caseDoc.data;
+      if (record.poolStatus !== 'Assigned' || record.claimedByUserId !== user.id || record.citizenConsent !== true) {
+        res.status(403).json({ error: 'The citizen has not authorised access to the full report.' });
+        return;
+      }
+      const providerDoc = await firestoreGetDocument('providers', String(record.claimedByProviderId));
+      if (!providerDoc || providerDoc.data.ownerUserId !== user.id || providerDoc.data.verificationStatus !== 'Verified') {
+        res.status(403).json({ error: 'The verified lawyer profile linked to this request could not be confirmed.' });
+        return;
+      }
+      res.json({
+        caseNumber: record.caseNumber,
+        disputeType: record.disputeType,
+        district: record.district,
+        place: record.place,
+        phone: record.phone,
+        description: record.description,
+        councilLevel: record.councilLevel,
+        createdAt: record.createdAt,
+      });
+    } catch (error) {
+      console.error('Authorised case detail load failed:', error);
+      res.status(503).json({ error: 'Could not load the authorised report details.' });
+    }
+  });
+
   // ==================== LEGAL KNOWLEDGE & ARREST GUIDE ====================
   app.get('/api/legal-resources', (req, res) => {
     const q = sanitizeText(req.query?.q, 120).toLowerCase();
