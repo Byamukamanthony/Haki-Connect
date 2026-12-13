@@ -499,6 +499,184 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{
   }
 }
 
+
+
+let firestoreAccessToken = '';
+let firestoreAccessTokenExpiresAt = 0;
+
+function encodeFirestoreValue(value: unknown): Record<string, unknown> {
+  if (value === null || value === undefined) return { nullValue: null };
+  if (typeof value === 'string') return { stringValue: value };
+  if (typeof value === 'boolean') return { booleanValue: value };
+  if (typeof value === 'number') return Number.isInteger(value)
+    ? { integerValue: String(value) }
+    : { doubleValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeFirestoreValue) } };
+  if (typeof value === 'object') {
+    return { mapValue: { fields: Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, encodeFirestoreValue(item)])
+    ) } };
+  }
+  return { stringValue: String(value) };
+}
+
+function decodeFirestoreValue(value: any): any {
+  if (!value || typeof value !== 'object') return null;
+  if ('stringValue' in value) return value.stringValue;
+  if ('integerValue' in value) return Number(value.integerValue);
+  if ('doubleValue' in value) return Number(value.doubleValue);
+  if ('booleanValue' in value) return value.booleanValue;
+  if ('nullValue' in value) return null;
+  if ('arrayValue' in value) return (value.arrayValue.values || []).map(decodeFirestoreValue);
+  if ('mapValue' in value) return decodeFirestoreFields(value.mapValue.fields || {});
+  return null;
+}
+
+function decodeFirestoreFields(fields: Record<string, unknown>): Record<string, any> {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeFirestoreValue(value)]));
+}
+
+async function getFirestoreAdminToken(): Promise<string> {
+  if (firestoreAccessToken && firestoreAccessTokenExpiresAt > Date.now() + 60000) return firestoreAccessToken;
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw) throw new Error('Firebase server credentials are not configured.');
+  let account: { project_id?: string; client_email?: string; private_key?: string; token_uri?: string };
+  try {
+    account = JSON.parse(raw);
+  } catch {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON.');
+  }
+  if (account.project_id !== firebaseConfig.projectId || !account.client_email || !account.private_key) {
+    throw new Error('Firebase service account does not match this HakiConnect Firebase project.');
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const tokenUri = account.token_uri || 'https://oauth2.googleapis.com/token';
+  const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    iss: account.client_email,
+    scope: 'https://www.googleapis.com/auth/datastore',
+    aud: tokenUri,
+    iat: now,
+    exp: now + 3600,
+  })).toString('base64url');
+  const unsigned = header + '.' + claims;
+  const signature = crypto.sign('RSA-SHA256', Buffer.from(unsigned), account.private_key).toString('base64url');
+  const assertion = unsigned + '.' + signature;
+  const tokenResponse = await fetch(tokenUri, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion,
+    }),
+  });
+  if (!tokenResponse.ok) throw new Error('Firebase service authentication failed (' + tokenResponse.status + ').');
+  const tokenData = await tokenResponse.json() as { access_token?: string; expires_in?: number };
+  if (!tokenData.access_token) throw new Error('Firebase did not return an access token.');
+  firestoreAccessToken = tokenData.access_token;
+  firestoreAccessTokenExpiresAt = Date.now() + (tokenData.expires_in || 3600) * 1000;
+  return firestoreAccessToken;
+}
+
+function firestoreDocumentsUrl(path = ''): string {
+  return 'https://firestore.googleapis.com/v1/projects/' + firebaseConfig.projectId +
+    '/databases/' + encodeURIComponent(firebaseConfig.firestoreDatabaseId) + '/documents' + path;
+}
+
+async function firestoreRequest(path: string, init: RequestInit = {}): Promise<any> {
+  const token = await getFirestoreAdminToken();
+  const response = await fetch(firestoreDocumentsUrl(path), {
+    ...init,
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(init.headers || {}) },
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error('Firestore request failed (' + response.status + '): ' + detail.slice(0, 500));
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+async function firestoreGetDocument(collectionName: string, documentId: string): Promise<{ data: Record<string, any>; updateTime: string } | null> {
+  try {
+    const result = await firestoreRequest('/' + collectionName + '/' + encodeURIComponent(documentId));
+    return { data: decodeFirestoreFields(result.fields || {}), updateTime: result.updateTime };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('(404)')) return null;
+    throw error;
+  }
+}
+
+async function firestoreSetDocument(
+  collectionName: string,
+  documentId: string,
+  data: Record<string, unknown>,
+  updateTime?: string
+): Promise<any> {
+  const query = updateTime
+    ? '?currentDocument.updateTime=' + encodeURIComponent(updateTime)
+    : '?currentDocument.exists=false';
+  const fields = Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encodeFirestoreValue(value)]));
+  return firestoreRequest('/' + collectionName + '/' + encodeURIComponent(documentId) + query, {
+    method: 'PATCH',
+    body: JSON.stringify({ fields }),
+  });
+}
+
+async function firestoreQuery(
+  collectionName: string,
+  filters: Array<{ field: string; value: string }> = [],
+  max = 200
+): Promise<Array<Record<string, any>>> {
+  const where = filters.length === 0 ? undefined : filters.length === 1
+    ? { fieldFilter: { field: { fieldPath: filters[0].field }, op: 'EQUAL', value: { stringValue: filters[0].value } } }
+    : {
+        compositeFilter: {
+          op: 'AND',
+          filters: filters.map((filter) => ({
+            fieldFilter: { field: { fieldPath: filter.field }, op: 'EQUAL', value: { stringValue: filter.value } },
+          })),
+        },
+      };
+  const result = await firestoreRequest(':runQuery', {
+    method: 'POST',
+    body: JSON.stringify({ structuredQuery: {
+      from: [{ collectionId: collectionName }],
+      ...(where ? { where } : {}),
+      limit: max,
+    } }),
+  });
+  return (Array.isArray(result) ? result : [])
+    .filter((item) => item.document)
+    .map((item) => ({ ...decodeFirestoreFields(item.document.fields || {}), _updateTime: item.document.updateTime }));
+}
+
+async function getFirebaseApiUser(req: express.Request): Promise<{ id: string; email: string; emailVerified: boolean } | null> {
+  const header = req.get('authorization') || '';
+  const token = header.toLowerCase().startsWith('bearer ') ? header.slice(7).trim() : '';
+  if (!token) return null;
+  const verified = await verifyFirebaseIdToken(token);
+  return verified ? { id: verified.uid, email: verified.email, emailVerified: verified.emailVerified } : null;
+}
+
+function publicProviderForFirestore(provider: LegalProvider): Record<string, unknown> {
+  return {
+    id: provider.id,
+    ownerUserId: provider.ownerUserId || '',
+    parentProviderId: provider.parentProviderId || '',
+    name: provider.name,
+    providerType: provider.providerType,
+    district: provider.district,
+    town: provider.town,
+    specialties: provider.specialties,
+    offersLegalAid: provider.offersLegalAid,
+    serviceDistricts: provider.serviceDistricts || [],
+    isDemo: Boolean(provider.isDemo),
+    verificationStatus: provider.verificationStatus,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 const legalPromptCache = new Map<string, string>();
 
 function getRelevantLegalTopics(question: string): LegalResourceTopic[] {
