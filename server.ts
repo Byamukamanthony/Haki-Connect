@@ -836,22 +836,31 @@ export function getProviderRecommendations(
     if (selected.length === 3) break;
   }
 
-  return selected.map(({ provider, parent }) => ({
-    id: provider.id,
-    name: provider.name,
-    providerType: provider.providerType,
-    district: provider.district,
-    town: provider.town,
-    specialties: provider.specialties,
-    offersLegalAid: provider.offersLegalAid,
-    phone: provider.phone,
-    email: provider.email,
-    ...(provider.website ? { website: provider.website } : {}),
-    ...(parent ? { parentProviderName: parent.name } : {}),
-    ...(provider.contactPerson ? { contactPerson: provider.contactPerson } : {}),
-    ...(provider.referralNotes ? { referralNotes: provider.referralNotes } : {}),
-    verificationStatus: provider.verificationStatus,
-  }));
+  return selected.map(({ provider, parent }) => {
+    const contactProvider = parent || provider;
+    return {
+      id: provider.id,
+      name: provider.name,
+      providerType: provider.providerType,
+      district: provider.district,
+      town: provider.town,
+      specialties: provider.specialties,
+      offersLegalAid: provider.offersLegalAid || contactProvider.offersLegalAid,
+      phone: provider.phone || contactProvider.phone,
+      email: provider.email || contactProvider.email,
+      ...(provider.website || contactProvider.website
+        ? { website: provider.website || contactProvider.website }
+        : {}),
+      ...(parent ? { parentProviderName: parent.name } : {}),
+      ...(provider.contactPerson || contactProvider.contactPerson
+        ? { contactPerson: provider.contactPerson || contactProvider.contactPerson }
+        : {}),
+      ...(provider.referralNotes || contactProvider.referralNotes
+        ? { referralNotes: provider.referralNotes || contactProvider.referralNotes }
+        : {}),
+      verificationStatus: provider.verificationStatus,
+    };
+  });
 }
 
 async function createApp(options: { serverless?: boolean } = {}) {
@@ -1982,10 +1991,12 @@ async function createApp(options: { serverless?: boolean } = {}) {
       '2. Your request has been recorded in HakiConnect; it has not yet been delivered to or accepted by the external provider.',
       `3. Ask whether they can take a ${specialty || provider.specialties[0] || 'legal'} matter in ${district}, and whether an advocate is available.`,
       '4. Share copies of relevant documents only after confirming the provider and a safe contact channel. Keep your originals.',
-      provider.offersLegalAid
+      (provider.offersLegalAid || contactProvider.offersLegalAid)
         ? '5. Ask about legal-aid eligibility and whether representation is available for your matter.'
         : '5. Confirm consultation fees and terms before retaining private counsel.',
-      ...(provider.referralNotes ? [`Important: ${provider.referralNotes}`] : []),
+      ...(provider.referralNotes || contactProvider.referralNotes
+        ? [`Important: ${provider.referralNotes || contactProvider.referralNotes}`]
+        : []),
     ].join(' ');
 
     const referral: ReferralRequest = {
