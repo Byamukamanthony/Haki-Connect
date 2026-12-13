@@ -43,6 +43,18 @@ interface CasePoolItem {
   matchingSpecialties: string[];
   status: string;
   createdAt: string;
+  citizenConsent?: boolean;
+}
+
+interface CasePoolDetails {
+  caseNumber: string;
+  disputeType: string;
+  district: string;
+  place: string;
+  phone: string;
+  description: string;
+  councilLevel: string;
+  createdAt: string;
 }
 
 interface CasePoolProfile {
@@ -65,6 +77,8 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
   const [poolProfiles, setPoolProfiles] = useState<CasePoolProfile[]>([]);
   const [poolMessage, setPoolMessage] = useState('');
   const [claimingCaseId, setClaimingCaseId] = useState<string | null>(null);
+  const [loadingCaseDetailsId, setLoadingCaseDetailsId] = useState<string | null>(null);
+  const [selectedCaseDetails, setSelectedCaseDetails] = useState<{ id: string; details: CasePoolDetails } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -335,6 +349,25 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
       setErrorMsg(err instanceof Error ? err.message : 'Network error requesting the case.');
     } finally {
       setClaimingCaseId(null);
+    }
+  };
+
+  const handleViewCaseDetails = async (caseId: string) => {
+    setErrorMsg('');
+    setLoadingCaseDetailsId(caseId);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('Please sign in again.');
+      const res = await fetch(`/api/case-pool/${encodeURIComponent(caseId)}/details`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({})) as CasePoolDetails & { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Could not load authorised case details.');
+      setSelectedCaseDetails({ id: caseId, details: data });
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Could not load case details.');
+    } finally {
+      setLoadingCaseDetailsId(null);
     }
   };
 
@@ -614,7 +647,11 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                             <p className="mt-2 text-xs leading-5 text-[#62596D]">{item.summary}</p>
                             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEE9F3] pt-3">
                               <span className="text-[10px] text-[#81778B]">{item.matchingSpecialties.join(' · ')}</span>
-                              {alreadyRequested ? (
+                              {item.status === 'Assigned' && item.citizenConsent ? (
+                                <button type="button" disabled={loadingCaseDetailsId === item.id} onClick={() => void handleViewCaseDetails(item.id)} className={primaryButton}>
+                                  {loadingCaseDetailsId === item.id ? 'Loading…' : 'View approved case details'}
+                                </button>
+                              ) : alreadyRequested ? (
                                 <span className="rounded-full bg-[#F2EDF8] px-3 py-2 text-[10px] font-bold text-[#5B2A86]">Request sent · Awaiting citizen consent</span>
                               ) : (
                                 <button type="button" disabled={!matchingProfile || claimingCaseId === item.id} onClick={() => void handleClaimCase(item)} className={primaryButton}>
@@ -622,6 +659,18 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                                 </button>
                               )}
                             </div>
+                            {selectedCaseDetails?.id === item.id && (
+                              <div className="mt-3 rounded-xl border border-[#CFE4D5] bg-[#F3FAF5] p-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <h4 className="text-xs font-bold text-[#245A38]">Citizen-approved case details</h4>
+                                  <button type="button" onClick={() => setSelectedCaseDetails(null)} className="text-[10px] font-semibold text-[#5E6E62] hover:underline">Hide</button>
+                                </div>
+                                <p className="mt-2 text-xs text-[#394A3D]"><strong>Location:</strong> {selectedCaseDetails.details.place}</p>
+                                <p className="mt-1 text-xs text-[#394A3D]"><strong>Contact:</strong> {selectedCaseDetails.details.phone || 'No phone number provided'}</p>
+                                <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#394A3D]">{selectedCaseDetails.details.description || 'No written description provided.'}</p>
+                                <p className="mt-2 text-[10px] text-[#637568]">Routed to: {selectedCaseDetails.details.councilLevel}</p>
+                              </div>
+                            )}
                           </article>
                         );
                       })}
