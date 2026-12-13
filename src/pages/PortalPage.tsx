@@ -44,6 +44,7 @@ interface CasePoolItem {
   status: string;
   createdAt: string;
   citizenConsent?: boolean;
+  canRequest?: boolean;
 }
 
 interface CasePoolDetails {
@@ -653,6 +654,8 @@ export default function PortalPage({ onNavigate }: PortalPageProps) {
                                 </button>
                               ) : alreadyRequested ? (
                                 <span className="rounded-full bg-[#F2EDF8] px-3 py-2 text-[10px] font-bold text-[#5B2A86]">Request sent · Awaiting citizen consent</span>
+                              ) : item.canRequest === false ? (
+                                <span className="rounded-full bg-[#F7F3FB] px-3 py-2 text-[10px] font-semibold text-[#766D80]">Citizen account link required</span>
                               ) : (
                                 <button type="button" disabled={!matchingProfile || claimingCaseId === item.id} onClick={() => void handleClaimCase(item)} className={primaryButton}>
                                   {claimingCaseId === item.id ? 'Requesting…' : 'Request to assist'}
