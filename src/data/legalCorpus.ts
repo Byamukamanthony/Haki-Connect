@@ -90,14 +90,14 @@ export const OFFICIAL_HELPLINES = [
   },
   {
     name: 'LASPNET (Legal Aid Service Providers Network)',
-    number: '0800 100 155',
-    desc: 'Nationwide toll-free referral desk connecting indigent persons to verified pro bono legal aid clinics.',
-    verifiedNote: 'Verified Ugandan legal aid network',
+    number: '+256 393 513733',
+    desc: 'National legal-aid network contact. Ask for a member provider serving your district.',
+    verifiedNote: 'Contact checked against the official LASPNET website on 13 December 2026.',
   },
   {
     name: 'Justice Centres Uganda',
-    number: '0800 100 210',
-    desc: 'Free legal advice, mediation, and court representation under the Justice, Law and Order Sector.',
+    number: '0800 100 212',
+    desc: 'National toll-free contact for free legal advice and referral to the nearest Justice Centre.',
     verifiedNote: 'Public legal aid institution',
   },
   {
