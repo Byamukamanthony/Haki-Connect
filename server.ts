@@ -848,6 +848,7 @@ export function getProviderRecommendations(
     email: provider.email,
     ...(provider.website ? { website: provider.website } : {}),
     ...(parent ? { parentProviderName: parent.name } : {}),
+    ...(provider.contactPerson ? { contactPerson: provider.contactPerson } : {}),
     ...(provider.referralNotes ? { referralNotes: provider.referralNotes } : {}),
     verificationStatus: provider.verificationStatus,
   }));
