@@ -905,72 +905,164 @@ function shouldUseMapsGrounding(question: string): boolean {
   return /\b(near me|nearby|closest|nearest|find (?:a|the|me)\s+(?:lawyer|advocate|legal aid|police station|police post|court|magistrate|hospital|shelter|clinic|office)|where can i find|where is the (?:nearest|closest|local)|directions? to|route to|navigate to|address of|phone number for|contact details for|map of)\b/i.test(question);
 }
 
+const modelCooldownUntil = new Map<string, number>();
+const MODEL_COOLDOWN_MS = 120_000;
+
+function markModelDegraded(model: string, err: unknown): void {
+  const msg = err instanceof Error ? err.message : String(err);
+  const status = Number((err as { status?: unknown; code?: unknown })?.status ?? (err as { code?: unknown })?.code);
+  if (
+    status === 503 ||
+    status === 429 ||
+    /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|try again later|DEADLINE_EXCEEDED|timeout/i.test(msg)
+  ) {
+    modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+  }
+}
+
+function getPrioritizedModels(): Array<{ model: string; thinking: boolean }> {
+  const now = Date.now();
+  const hydrogenCool = (modelCooldownUntil.get('gemini-4-hydrogen') || 0) > now;
+  const liteCool = (modelCooldownUntil.get('gemini-3.5-flash-lite') || 0) > now;
+  if (hydrogenCool && !liteCool) {
+    return [
+      { model: 'gemini-3.5-flash-lite', thinking: false },
+      { model: 'gemini-4-hydrogen', thinking: true },
+    ];
+  }
+  return [
+    { model: 'gemini-4-hydrogen', thinking: true },
+    { model: 'gemini-3.5-flash-lite', thinking: false },
+  ];
+}
+
+function withAttemptTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out (503 UNAVAILABLE)`));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function isPermanentGeminiError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  const status = Number((err as { status?: unknown; code?: unknown })?.status ?? (err as { code?: unknown })?.code);
+  if (/API_KEY_INVALID|PERMISSION_DENIED|API key not valid/i.test(msg)) {
+    return true;
+  }
+  if (/UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|try again later|DEADLINE_EXCEEDED|timed out/i.test(msg)) {
+    return false;
+  }
+  if (Number.isFinite(status) && [400, 401, 403].includes(status)) {
+    return true;
+  }
+  return false;
+}
+
+function formatUserFriendlyAiError(err: unknown, context: 'assistant' | 'maps' = 'assistant'): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/API_KEY_INVALID|PERMISSION_DENIED|API key not valid/i.test(msg)) {
+    return 'HakiConnect AI is not authorised right now. Please ask an administrator to verify the Gemini API key in Settings > Secrets.';
+  }
+  if (/503|UNAVAILABLE|high demand|overloaded|try again later|RESOURCE_EXHAUSTED|429|DEADLINE_EXCEEDED|timeout|timed out|ECONNRESET|ETIMEDOUT|fetch failed/i.test(msg)) {
+    return context === 'maps'
+      ? 'The map guide is experiencing temporary high demand right now. Please try again in a few seconds.'
+      : 'HakiConnect AI is experiencing temporary high demand right now. Your question is still ready below—please tap Retry in a few seconds.';
+  }
+  return context === 'maps'
+    ? 'Could not load the map guide right now. Please try again shortly.'
+    : 'Could not reach HakiConnect AI right now. Your question is still ready below—please tap Retry.';
+}
+
+async function waitWithKeepAlive(delayMs: number, onKeepAlive?: () => void): Promise<void> {
+  if (delayMs <= 0) return;
+  onKeepAlive?.();
+  const jitter = Math.floor(Math.random() * 180);
+  await new Promise((resolve) => setTimeout(resolve, delayMs + jitter));
+  onKeepAlive?.();
+}
+
 async function generateWithGeminiResilience(params: {
   systemInstruction: string;
   contents: Array<{ role: 'user' | 'model'; parts: Array<Record<string, unknown>> }>;
   latLng?: { latitude: number; longitude: number };
   useMapsGrounding: boolean;
+  onKeepAlive?: () => void;
 }): Promise<{ text: string; mapLinks: MapGroundingLink[] }> {
-  const { systemInstruction, contents, latLng, useMapsGrounding } = params;
+  const { systemInstruction, contents, latLng, useMapsGrounding, onKeepAlive } = params;
 
   if (useMapsGrounding) {
     try {
-      const grounded = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents,
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          tools: [{ googleMaps: {} }],
-          ...(latLng ? { toolConfig: { retrievalConfig: { latLng } } } : {}),
-        },
-      });
+      const grounded = await withAttemptTimeout(
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents,
+          config: {
+            systemInstruction,
+            tools: [{ googleMaps: {} }],
+            ...(latLng ? { toolConfig: { retrievalConfig: { latLng } } } : {}),
+          },
+        }),
+        14_000,
+        'Maps grounding'
+      );
       const text = grounded.text?.trim();
       if (text) {
         return { text, mapLinks: extractMapsGroundingLinks(grounded) };
       }
-    } catch {
-      // Gracefully fall back to standard gemini-3.8-flash if Google Maps grounding hits quota or is unsupported for this turn
+    } catch (err) {
+      if (isPermanentGeminiError(err)) {
+        throw err;
+      }
+      // Fall back to standard text models if Google Maps grounding hits quota or temporary unavailability
     }
   }
 
   let lastErr: unknown;
-  const attempts: Array<{ model: string; thinking: boolean; delayMs: number }> = useMapsGrounding
-    ? [
-        { model: 'gemini-3.8-flash', thinking: false, delayMs: 0 },
-        { model: 'gemini-3.5-flash-lite', thinking: false, delayMs: 0 },
-      ]
-    : [
-        { model: 'gemini-4-hydrogen', thinking: true, delayMs: 0 },
-        { model: 'gemini-4-hydrogen', thinking: true, delayMs: 550 },
-        { model: 'gemini-3.5-flash-lite', thinking: false, delayMs: 350 },
-      ];
+  const [primary, secondary] = getPrioritizedModels();
+  const attempts: Array<{ model: string; thinking: boolean; delayMs: number }> = [
+    { ...primary, delayMs: 0 },
+    { ...secondary, delayMs: 0 },
+    { ...primary, delayMs: 650 },
+    { ...secondary, delayMs: 1200 },
+    { ...primary, delayMs: 2000 },
+  ];
 
   for (const step of attempts) {
-    if (step.delayMs > 0) {
-      await new Promise((r) => setTimeout(r, step.delayMs));
-    }
+    await waitWithKeepAlive(step.delayMs, onKeepAlive);
     try {
-      const res = await ai.models.generateContent({
-        model: step.model,
-        contents,
-        config: {
-          systemInstruction,
-          ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-        },
-      });
+      const res = await withAttemptTimeout(
+        ai.models.generateContent({
+          model: step.model,
+          contents,
+          config: {
+            systemInstruction,
+            ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          },
+        }),
+        16_000,
+        step.model
+      );
       const text = res.text?.trim();
       if (text) {
+        modelCooldownUntil.delete(step.model);
         return { text, mapLinks: extractMapsGroundingLinks(res) };
       }
+      lastErr = new Error('The AI model returned an empty response.');
     } catch (err) {
       lastErr = err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const status = (err as { status?: number })?.status;
-      if (status && status >= 400 && status < 500 && status !== 429) {
-        throw err;
-      }
-      if (/API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+      markModelDegraded(step.model, err);
+      if (isPermanentGeminiError(err)) {
         throw err;
       }
     }
@@ -984,56 +1076,106 @@ async function generateWithGeminiStreaming(params: {
   latLng?: { latitude: number; longitude: number };
   useMapsGrounding: boolean;
   onChunk: (chunk: string) => void;
+  onReset?: () => void;
+  onKeepAlive?: () => void;
 }): Promise<{ text: string; mapLinks: MapGroundingLink[] }> {
-  const { systemInstruction, contents, latLng, useMapsGrounding, onChunk } = params;
+  const { systemInstruction, contents, latLng, useMapsGrounding, onChunk, onReset, onKeepAlive } = params;
 
   // Maps grounding returns place metadata with the completed response; preserve that path.
   if (useMapsGrounding) {
-    const result = await generateWithGeminiResilience({ systemInstruction, contents, latLng, useMapsGrounding });
+    const result = await generateWithGeminiResilience({
+      systemInstruction,
+      contents,
+      latLng,
+      useMapsGrounding,
+      onKeepAlive,
+    });
     if (result.text) onChunk(result.text);
     return result;
   }
 
-  // Start with a fast Flash model and only fall back when the first model fails
-  // before producing output. Never replay partial output or add artificial retry delays.
-  const attempts: Array<{ model: string; thinking: boolean }> = [
-    // Use the lightweight Flash model first for near-instant first-token streaming.
-    // Escalate to the stronger Flash model only if the fast model fails before output.
-    { model: 'gemini-3.5-flash-lite', thinking: false },
-    { model: 'gemini-3.8-flash', thinking: true },
-    { model: 'gemini-4-hydrogen', thinking: true },
+  // Try streaming across active models with cooldown-aware routing & backoff.
+  // If a transient 503 interrupts a stream mid-response, reset partial text and fail over cleanly.
+  const [primary, secondary] = getPrioritizedModels();
+  const streamAttempts: Array<{ model: string; thinking: boolean; delayMs: number }> = [
+    { ...primary, delayMs: 0 },
+    { ...secondary, delayMs: 0 },
+    { ...secondary, delayMs: 650 },
+    { ...primary, delayMs: 1200 },
   ];
   let lastErr: unknown;
 
-  for (const step of attempts) {
+  for (const step of streamAttempts) {
+    await waitWithKeepAlive(step.delayMs, onKeepAlive);
     let text = '';
     try {
-      const stream = await ai.models.generateContentStream({
-        model: step.model,
-        contents,
-        config: {
-          systemInstruction,
-          ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
-        },
-      });
+      const stream = await withAttemptTimeout(
+        ai.models.generateContentStream({
+          model: step.model,
+          contents,
+          config: {
+            systemInstruction,
+            ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          },
+        }),
+        14_000,
+        `${step.model} stream`
+      );
       for await (const chunk of stream) {
         const delta = chunk.text || '';
         if (!delta) continue;
         text += delta;
         onChunk(delta);
       }
-      if (text.trim()) return { text: text.trim(), mapLinks: [] };
+      if (text.trim()) {
+        modelCooldownUntil.delete(step.model);
+        return { text: text.trim(), mapLinks: [] };
+      }
       lastErr = new Error('The AI model returned an empty response.');
     } catch (err) {
       lastErr = err;
-      if (text) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      const status = (err as { status?: number })?.status;
-      if ((status && status >= 400 && status < 500 && status !== 429) || /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+      markModelDegraded(step.model, err);
+      if (isPermanentGeminiError(err)) {
+        throw err;
+      }
+      if (text) {
+        onReset?.();
+      }
+    }
+  }
+
+  // Final non-streaming fallback if stream endpoints hit transient demand spikes
+  await waitWithKeepAlive(1600, onKeepAlive);
+  for (const step of [secondary, primary]) {
+    try {
+      const res = await withAttemptTimeout(
+        ai.models.generateContent({
+          model: step.model,
+          contents,
+          config: {
+            systemInstruction,
+            ...(step.thinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
+          },
+        }),
+        16_000,
+        `${step.model} fallback`
+      );
+      const fallbackText = res.text?.trim();
+      if (fallbackText) {
+        modelCooldownUntil.delete(step.model);
+        onReset?.();
+        onChunk(fallbackText);
+        return { text: fallbackText, mapLinks: extractMapsGroundingLinks(res) };
+      }
+    } catch (err) {
+      lastErr = err;
+      markModelDegraded(step.model, err);
+      if (isPermanentGeminiError(err)) {
         throw err;
       }
     }
   }
+
   throw lastErr instanceof Error ? lastErr : new Error('AI response unavailable.');
 }
 
@@ -2528,6 +2670,12 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         onChunk: (chunk) => {
           if (!res.destroyed) res.write(`event: delta\ndata: ${JSON.stringify({ text: chunk })}\n\n`);
         },
+        onReset: () => {
+          if (!res.destroyed) res.write(`event: reset\ndata: ${JSON.stringify({ reset: true })}\n\n`);
+        },
+        onKeepAlive: () => {
+          if (!res.destroyed) res.write(': keepalive\n\n');
+        },
       });
 
       const lowerQuestion = question.toLowerCase();
@@ -2630,14 +2778,14 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       } catch {
         // ignore log write failure
       }
-      const errorMessage = `Could not reach HakiConnect AI right now (${message}). Please try again.`;
+      const errorMessage = formatUserFriendlyAiError(err, 'assistant');
       if (res.headersSent) {
         if (!res.destroyed) {
           res.write(`event: error\ndata: ${JSON.stringify({ error: errorMessage })}\n\n`);
           res.end();
         }
       } else {
-        res.status(500).json({ error: errorMessage });
+        res.status(503).json({ error: errorMessage });
       }
     }
   });
@@ -3573,7 +3721,8 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       res.json({ summary, mapLinks });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to fetch grounded map guide.';
-      res.status(500).json({ error: msg });
+      console.error('Grounded map guide failed:', msg);
+      res.status(503).json({ error: formatUserFriendlyAiError(err, 'maps') });
     }
   });
 

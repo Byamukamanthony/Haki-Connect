@@ -229,10 +229,10 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     }
   }, [messages]);
 
-  const sendPrompt = async (promptText: string, fileArg: File | null = null) => {
+  const sendPrompt = async (promptText: string, fileArg: File | null = null, allowAutoRetry = true) => {
     const trimmed = promptText.trim();
     if (!trimmed && !fileArg) return;
-    if (loading) return;
+    if (loading && allowAutoRetry) return;
 
     setError('');
     if (/arrest|detain|bail|police bond/i.test(trimmed)) {
@@ -252,6 +252,22 @@ export default function AskPage({ onNavigate }: AskPageProps) {
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setLoading(true);
+    let retryingSilently = false;
+
+    const handleFailureWithOptionalRetry = async (message: string, canRetry: boolean): Promise<boolean> => {
+      if (canRetry && allowAutoRetry && /high demand|503|UNAVAILABLE|temporarily unavailable|network error|try again/i.test(message)) {
+        retryingSilently = true;
+        setMessages(prevMessages);
+        await new Promise((r) => setTimeout(r, 1100));
+        await sendPrompt(trimmed, fileArg, false);
+        return true;
+      }
+      setMessages(prevMessages);
+      if (trimmed) setQuestion(trimmed);
+      if (fileArg) setSelectedFile(fileArg);
+      setError(message);
+      return false;
+    };
 
     try {
       const formData = new FormData();
@@ -311,40 +327,58 @@ export default function AskPage({ onNavigate }: AskPageProps) {
           });
         };
 
+        const processSseBlock = (event: string) => {
+          const dataLine = event.split(/\r?\n/).find((line) => line.startsWith('data: '));
+          if (!dataLine) return;
+          try {
+            const payload = JSON.parse(dataLine.slice(6)) as {
+              reset?: boolean;
+              text?: string;
+              answer?: string;
+              citations?: ChatMessage['citations'];
+              mapLinks?: ChatMessage['mapLinks'];
+              crisisAlert?: boolean;
+              conversationId?: string;
+              recommendedProviders?: ChatMessage['recommendedProviders'];
+              error?: string;
+            };
+            if (payload.reset) {
+              streamedText = '';
+              setMessages((curr) => curr.filter((m) => m.id !== botId));
+              return;
+            }
+            if (payload.text) {
+              streamedText += payload.text;
+              upsertStreamingMessage(streamedText);
+            }
+            if (payload.answer) {
+              metadata = payload;
+              if (payload.answer !== streamedText) streamedText = payload.answer;
+              upsertStreamingMessage(streamedText);
+            }
+            if (payload.error) streamError = payload.error;
+          } catch {
+            // Ignore malformed individual events; the server sends a final metadata event.
+          }
+        };
+
         try {
           while (true) {
             const { value, done } = await reader.read();
-            if (done) break;
+            if (done) {
+              buffer += decoder.decode();
+              if (buffer.trim()) {
+                for (const event of buffer.split(/\r?\n\r?\n/)) {
+                  if (event.trim()) processSseBlock(event);
+                }
+              }
+              break;
+            }
             buffer += decoder.decode(value, { stream: true });
             const events = buffer.split(/\r?\n\r?\n/);
             buffer = events.pop() || '';
             for (const event of events) {
-              const dataLine = event.split(/\r?\n/).find((line) => line.startsWith('data: '));
-              if (!dataLine) continue;
-              try {
-                const payload = JSON.parse(dataLine.slice(6)) as {
-                  text?: string;
-                  answer?: string;
-                  citations?: ChatMessage['citations'];
-                  mapLinks?: ChatMessage['mapLinks'];
-                  crisisAlert?: boolean;
-                  conversationId?: string;
-                  recommendedProviders?: ChatMessage['recommendedProviders'];
-                  error?: string;
-                };
-                if (payload.text) {
-                  streamedText += payload.text;
-                  upsertStreamingMessage(streamedText);
-                }
-                if (payload.answer) {
-                  metadata = payload;
-                  if (payload.answer !== streamedText) streamedText = payload.answer;
-                  upsertStreamingMessage(streamedText);
-                }
-                if (payload.error) streamError = payload.error;
-              } catch {
-                // Ignore malformed individual events; the server sends a final metadata event.
-              }
+              processSseBlock(event);
             }
           }
         } finally {
@@ -352,11 +386,8 @@ export default function AskPage({ onNavigate }: AskPageProps) {
         }
 
         if (!res.ok || streamError || !streamedText.trim()) {
-          setMessages((curr) => curr.filter((m) => m.id !== botId));
-          setMessages(prevMessages);
-          if (trimmed) setQuestion(trimmed);
-          if (fileArg) setSelectedFile(fileArg);
-          setError(streamError || 'Could not get an answer right now. Please try again.');
+          const msg = streamError || 'Could not get an answer right now. Please try again.';
+          await handleFailureWithOptionalRetry(msg, !streamedText.trim());
           return;
         }
         if (metadata.conversationId) {
@@ -379,10 +410,8 @@ export default function AskPage({ onNavigate }: AskPageProps) {
           error?: string;
         };
         if (!res.ok || !data.answer) {
-          setMessages(prevMessages);
-          if (trimmed) setQuestion(trimmed);
-          if (fileArg) setSelectedFile(fileArg);
-          setError(data.error || 'Could not get an answer right now. Please try again.');
+          const msg = data.error || 'Could not get an answer right now. Please try again.';
+          await handleFailureWithOptionalRetry(msg, res.status >= 500 || res.status === 429);
           return;
         }
         const botMsg: ChatMessage = {
@@ -405,12 +434,11 @@ export default function AskPage({ onNavigate }: AskPageProps) {
         }
       }
     } catch {
-      setMessages(prevMessages);
-      if (trimmed) setQuestion(trimmed);
-      if (fileArg) setSelectedFile(fileArg);
-      setError('Network error. Please check your connection and try again.');
+      await handleFailureWithOptionalRetry('Network error. Please check your connection and try again.', true);
     } finally {
-      setLoading(false);
+      if (!retryingSilently) {
+        setLoading(false);
+      }
     }
   };
 
@@ -1058,8 +1086,17 @@ export default function AskPage({ onNavigate }: AskPageProps) {
             )}
 
             {error && (
-              <div className="rounded-xl bg-[#FDF1EF] text-[#8A1F11] px-3.5 py-2 text-xs font-semibold">
-                {error}
+              <div className="rounded-xl bg-[#FDF1EF] text-[#8A1F11] px-3.5 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+                <span>{error}</span>
+                {(question.trim() || selectedFile) && !loading && (
+                  <button
+                    type="button"
+                    onClick={() => void sendPrompt(question, selectedFile)}
+                    className="rounded-lg bg-[#8A1F11] hover:bg-[#6E180D] text-white px-3 py-1 text-[11px] font-bold cursor-pointer shrink-0 transition-colors"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
 
