@@ -1692,6 +1692,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           status: item.poolStatus,
           createdAt: item.createdAt,
           claimedByProviderId: item.claimedByProviderId || '',
+          citizenConsent: item.citizenConsent === true,
         }));
       res.json({ cases: visible, verifiedProfiles: verifiedLawyers.map((p) => ({ id: p.id, name: p.name, specialties: p.specialties, parentProviderId: p.parentProviderId || '' })) });
     } catch (error) {
