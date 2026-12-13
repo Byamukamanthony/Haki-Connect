@@ -216,8 +216,7 @@ function readDb(): Database {
     const existingProviders = Array.isArray(parsed.providers) && parsed.providers.length > 0
       ? parsed.providers
       : [...INITIAL_PROVIDERS];
-    // Ensure baseline verified orgs are present if DB existed from Phase 1
-    const providerIds = new Set(existingProviders.map((p) => p.id));
+    // Ensure baseline provider records are present and refresh these public contact seeds once.
     const refreshedContactSeeds = new Set(['prov-fida-kampala', 'prov-jcu-kampala', 'prov-uls-lap']);
     for (const seed of INITIAL_PROVIDERS) {
       const existingIndex = existingProviders.findIndex((provider) => provider.id === seed.id);
