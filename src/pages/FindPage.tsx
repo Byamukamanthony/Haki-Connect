@@ -141,6 +141,7 @@ function PlaceMarkerIcon({
         ? Scale
         : Landmark;
 
+  const isVerified = item.source === 'Verified Public Institution';
   const active = selected || hovered;
 
   return (
