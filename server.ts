@@ -1775,7 +1775,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       const cases = await firestoreQuery('caseRecords', [], 500);
       const visible = cases
         .filter((item) =>
-          (item.poolStatus === 'Open' || item.claimedByUserId === user.id) &&
+          (item.poolStatus === 'Open' || item.claimedByUserId === user.id || item.claimedForUserId === user.id) &&
           Array.isArray(item.matchingSpecialties) &&
           item.matchingSpecialties.some((specialty: string) => specialties.has(specialty))
         )
@@ -1853,6 +1853,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         claimedByProviderId: provider.id,
         claimedByProviderName: provider.name,
         claimedByUserId: user.id,
+        claimedForUserId: provider.ownerUserId || user.id,
         claimedAt: now,
       };
       try {
@@ -1872,6 +1873,18 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         linkPath: '/portal/?tab=case-pool',
         createdAt: now,
       });
+      if (provider.ownerUserId && provider.ownerUserId !== user.id) {
+        const lawyerNotificationId = crypto.randomUUID();
+        await firestoreSetDocument('users/' + provider.ownerUserId + '/notifications', lawyerNotificationId, {
+          id: lawyerNotificationId,
+          userId: provider.ownerUserId,
+          title: 'Your profile has a case request',
+          body: 'Your lawyer profile ' + provider.name + ' was selected by its managing organisation for ' + record.caseNumber + '. The citizen’s consent is pending.',
+          read: false,
+          linkPath: '/portal/?tab=case-pool',
+          createdAt: now,
+        });
+      }
       if (record.userId) {
         const citizenNotificationId = crypto.randomUUID();
         await firestoreSetDocument('users/' + record.userId + '/notifications', citizenNotificationId, {
@@ -1944,6 +1957,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
             claimedByProviderId: '',
             claimedByProviderName: '',
             claimedByUserId: '',
+            claimedForUserId: '',
             claimedAt: '',
             citizenConsent: false,
             consentedAt: now,
@@ -1954,8 +1968,8 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         res.status(409).json({ error: 'This request changed while you were responding. Refresh and try again.' });
         return;
       }
-      const lawyerUserId = record.claimedByUserId;
-      if (lawyerUserId) {
+      const lawyerUserIds = new Set([record.claimedByUserId, record.claimedForUserId].filter(Boolean));
+      for (const lawyerUserId of lawyerUserIds) {
         const notificationId = crypto.randomUUID();
         await firestoreSetDocument('users/' + lawyerUserId + '/notifications', notificationId, {
           id: notificationId,
