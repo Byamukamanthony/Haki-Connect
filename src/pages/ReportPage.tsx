@@ -10,7 +10,7 @@ import {
 import AppShell from '../components/AppShell';
 import { useApp } from '../context/AppContext';
 import { UGANDA_DISTRICT_COORDS, UGANDA_DISTRICTS } from '../data/legalCorpus';
-import { syncCaseToFirestore } from '../firebase';
+import { auth, syncCaseToFirestore } from '../firebase';
 import type { CaseItem } from '../types';
 
 interface ReportPageProps {
@@ -147,9 +147,13 @@ export default function ReportPage({ onNavigate }: ReportPageProps) {
     }
     setSubmitting(true);
     try {
+      const firebaseToken = await auth.currentUser?.getIdToken().catch(() => undefined);
       const res = await fetch('/api/report', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(firebaseToken ? { Authorization: `Bearer ${firebaseToken}` } : {}),
+        },
         body: JSON.stringify({
           lat: String(coords.lat),
           lng: String(coords.lng),
@@ -179,6 +183,9 @@ export default function ReportPage({ onNavigate }: ReportPageProps) {
   return (
     <AppShell currentPath="/report/" onNavigate={onNavigate}>
       <div className="mx-auto max-w-[780px] space-y-4">
+        <div className="rounded-xl border border-[#E8E2EF] bg-white px-4 py-3 text-xs leading-5 text-[#62596D]">
+          An anonymised summary of this report may be shown to verified HakiConnect lawyers so they can request to assist. Your name, phone number, exact location and full description remain private unless you separately approve sharing them.
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F2EEF5] text-[#40334B] px-4 py-3 text-xs">
           <span>
             <strong>In danger?</strong> Call police <strong>999 / 112</strong> or{' '}
