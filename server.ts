@@ -1751,6 +1751,313 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     res.json({ ok: true });
   });
 
+
+  // ==================== PRIVATE CLIENT / PROFESSIONAL MESSAGING ====================
+  app.get('/api/messages/recipients', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Sign in to find and message legal support.' });
+        return;
+      }
+      const [providers, chairpersons] = await Promise.all([
+        firestoreQuery('providers', [], 500),
+        firestoreQuery('communityContacts', [{ field: 'verificationStatus', value: 'Verified' }], 500),
+      ]);
+      const lawyers = providers
+        .filter((p) => p.providerType === 'lawyer' && p.verificationStatus === 'Verified' && p.isDemo !== true && p.ownerUserId && p.ownerUserId !== user.id)
+        .map((p) => ({
+          id: String(p.id),
+          recipientType: 'lawyer',
+          name: String(p.name || 'Verified lawyer'),
+          organisation: String(p.parentProviderName || ''),
+          district: String(p.district || ''),
+          specialties: Array.isArray(p.specialties) ? p.specialties : [],
+          ownerUserId: String(p.ownerUserId),
+          verificationStatus: 'Verified',
+        }));
+      const lcChairpersons = chairpersons
+        .filter((p) => p.verificationStatus === 'Verified' && p.ownerUserId && p.ownerUserId !== user.id)
+        .map((p) => ({
+          id: String(p.id),
+          recipientType: 'community_chairperson',
+          name: String(p.name || 'Local Council Chairperson'),
+          organisation: [p.village, p.parish, p.subCounty].filter(Boolean).join(', '),
+          district: String(p.district || ''),
+          specialties: ['Community mediation', 'Local Council guidance'],
+          ownerUserId: String(p.ownerUserId),
+          verificationStatus: 'Verified',
+        }));
+      res.json({ recipients: [...lawyers, ...lcChairpersons] });
+    } catch (error) {
+      console.error('Messaging recipient lookup failed:', error);
+      res.status(503).json({ error: 'Could not load verified messaging contacts. Please try again.' });
+    }
+  });
+
+  app.post('/api/community-contacts/register', rateLimit('community-contact-register', 8, 60000), async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Sign in before registering a Local Council office.' });
+        return;
+      }
+      const name = sanitizeText(req.body?.name, 140);
+      const district = sanitizeText(req.body?.district, 80);
+      const subCounty = sanitizeText(req.body?.subCounty, 100);
+      const parish = sanitizeText(req.body?.parish, 100);
+      const village = sanitizeText(req.body?.village, 100);
+      const phone = sanitizeText(req.body?.phone, 40);
+      const officeTitle = sanitizeText(req.body?.officeTitle, 60) || 'LC1 Chairperson';
+      if (!name || !district || !subCounty || !parish || !village || !phone) {
+        res.status(400).json({ error: 'Please provide your name, district, sub-county, parish, village and phone number.' });
+        return;
+      }
+      const existing = await firestoreQuery('communityContacts', [{ field: 'ownerUserId', value: user.id }], 10);
+      const existingPending = existing.find((item) => item.verificationStatus === 'Pending verification' || item.verificationStatus === 'Verified');
+      if (existingPending) {
+        res.status(409).json({ error: 'You already have a Local Council contact profile submitted or verified.' });
+        return;
+      }
+      const id = 'lc-' + crypto.randomUUID();
+      const createdAt = new Date().toISOString();
+      const contact = {
+        id,
+        ownerUserId: user.id,
+        name,
+        officeTitle,
+        district,
+        subCounty,
+        parish,
+        village,
+        phone,
+        email: user.email || '',
+        verificationStatus: 'Pending verification',
+        verificationNote: 'Submitted by the office holder; awaiting HakiConnect administrator confirmation.',
+        createdAt,
+        updatedAt: createdAt,
+      };
+      await firestoreSetDocument('communityContacts', id, contact);
+      const db = readDb();
+      const admin = db.users.find((item) => item.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+      if (admin) {
+        const notificationId = crypto.randomUUID();
+        await firestoreSetDocument('users/' + admin.id + '/notifications', notificationId, {
+          id: notificationId, userId: admin.id, title: 'Local Council contact needs verification',
+          body: name + ' submitted a ' + officeTitle + ' profile for ' + village + ', ' + parish + ', ' + district + '.',
+          read: false, linkPath: '/admin/', createdAt,
+        }).catch(() => undefined);
+      }
+      res.status(201).json({ contact: { id, name, officeTitle, district, subCounty, parish, village, verificationStatus: 'Pending verification' } });
+    } catch (error) {
+      console.error('Community contact registration failed:', error);
+      res.status(503).json({ error: 'Could not securely submit the Local Council profile. Please try again.' });
+    }
+  });
+
+  app.get('/api/messages/conversations', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Sign in to view your messages.' });
+        return;
+      }
+      const [asA, asB] = await Promise.all([
+        firestoreQuery('chatConversations', [{ field: 'participantA', value: user.id }], 200),
+        firestoreQuery('chatConversations', [{ field: 'participantB', value: user.id }], 200),
+      ]);
+      const unique = new Map([...asA, ...asB].map((item) => [String(item.id), item]));
+      const conversations = [...unique.values()]
+        .filter((item) => Array.isArray(item.participantIds) && item.participantIds.includes(user.id))
+        .map((item) => ({
+          id: String(item.id),
+          recipientId: String(item.recipientId || ''),
+          recipientType: String(item.recipientType || ''),
+          recipientName: String(item.clientId === user.id ? item.professionalName : item.clientName),
+          caseReference: String(item.caseReference || ''),
+          lastMessage: String(item.lastMessage || ''),
+          lastMessageAt: String(item.lastMessageAt || item.createdAt || ''),
+          unreadCount: Number(item['unreadFor_' + user.id] || 0),
+        }))
+        .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
+      res.json({ conversations });
+    } catch (error) {
+      console.error('Conversation list failed:', error);
+      res.status(503).json({ error: 'Could not load your conversations.' });
+    }
+  });
+
+  app.post('/api/messages/conversations', rateLimit('message-conversation', 30, 60000), async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Sign in before starting a conversation.' });
+        return;
+      }
+      const recipientId = sanitizeText(req.body?.recipientId, 128);
+      const recipientType = req.body?.recipientType === 'community_chairperson' ? 'community_chairperson' : 'lawyer';
+      const caseReference = sanitizeText(req.body?.caseReference, 40);
+      if (!recipientId) {
+        res.status(400).json({ error: 'Choose a verified lawyer or Local Council chairperson.' });
+        return;
+      }
+      let professional: Record<string, any> | null = null;
+      if (recipientType === 'lawyer') {
+        const doc = await firestoreGetDocument('providers', recipientId);
+        if (doc?.data.providerType === 'lawyer' && doc.data.verificationStatus === 'Verified' && doc.data.isDemo !== true && doc.data.ownerUserId) {
+          professional = doc.data;
+        }
+      } else {
+        const doc = await firestoreGetDocument('communityContacts', recipientId);
+        if (doc?.data.verificationStatus === 'Verified' && doc.data.ownerUserId) professional = doc.data;
+      }
+      if (!professional) {
+        res.status(404).json({ error: 'This contact is not currently verified or available for private messaging.' });
+        return;
+      }
+      const professionalUserId = String(professional.ownerUserId);
+      if (professionalUserId === user.id) {
+        res.status(400).json({ error: 'You cannot start a conversation with your own profile.' });
+        return;
+      }
+      const participantIds = [user.id, professionalUserId].sort();
+      const conversationId = 'chat-' + crypto.createHash('sha256')
+        .update([user.id, recipientType, recipientId].join(':')).digest('hex').slice(0, 40);
+      const existing = await firestoreGetDocument('chatConversations', conversationId);
+      const now = new Date().toISOString();
+      const conversation = existing?.data || {
+        id: conversationId,
+        participantA: participantIds[0],
+        participantB: participantIds[1],
+        participantIds,
+        clientId: user.id,
+        clientName: user.email || 'HakiConnect client',
+        professionalUserId,
+        professionalName: String(professional.name || 'Legal support contact'),
+        recipientId,
+        recipientType,
+        caseReference,
+        lastMessage: '',
+        lastMessageAt: now,
+        createdAt: now,
+        ['unreadFor_' + user.id]: 0,
+        ['unreadFor_' + professionalUserId]: 0,
+      };
+      if (existing && (!Array.isArray(existing.data.participantIds) || !existing.data.participantIds.includes(user.id) || !existing.data.participantIds.includes(professionalUserId))) {
+        res.status(403).json({ error: 'This conversation is not available to your account.' });
+        return;
+      }
+      if (!existing) await firestoreSetDocument('chatConversations', conversationId, conversation);
+      res.status(existing ? 200 : 201).json({
+        conversation: {
+          id: conversationId,
+          recipientId,
+          recipientType,
+          recipientName: String(professional.name || 'Legal support contact'),
+          caseReference,
+          lastMessage: String(conversation.lastMessage || ''),
+          lastMessageAt: String(conversation.lastMessageAt || now),
+          unreadCount: 0,
+        },
+      });
+    } catch (error) {
+      console.error('Conversation creation failed:', error);
+      res.status(503).json({ error: 'Could not start the conversation. Please try again.' });
+    }
+  });
+
+  app.get('/api/messages/conversations/:id/messages', async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Sign in to read messages.' });
+        return;
+      }
+      const conversation = await firestoreGetDocument('chatConversations', req.params.id);
+      if (!conversation || !Array.isArray(conversation.data.participantIds) || !conversation.data.participantIds.includes(user.id)) {
+        res.status(404).json({ error: 'Conversation not found.' });
+        return;
+      }
+      const messages = await firestoreQuery('chatMessages', [{ field: 'conversationId', value: req.params.id }], 200);
+      const ordered = messages
+        .filter((item) => Array.isArray(item.participantIds) && item.participantIds.includes(user.id))
+        .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+        .map((item) => ({
+          id: String(item.id),
+          senderId: String(item.senderId),
+          senderName: String(item.senderName || 'HakiConnect user'),
+          body: String(item.body || ''),
+          createdAt: String(item.createdAt),
+        }));
+      const unread = ordered.filter((item) => item.senderId !== user.id);
+      const updated = { ...conversation.data, ['unreadFor_' + user.id]: 0 };
+      await firestoreSetDocument('chatConversations', req.params.id, updated, conversation.updateTime).catch(() => undefined);
+      res.json({ messages: ordered });
+    } catch (error) {
+      console.error('Message history lookup failed:', error);
+      res.status(503).json({ error: 'Could not load this conversation.' });
+    }
+  });
+
+  app.post('/api/messages/conversations/:id/messages', rateLimit('send-message', 40, 60000), async (req, res) => {
+    try {
+      const user = await getFirebaseApiUser(req);
+      if (!user) {
+        res.status(401).json({ error: 'Sign in before sending a message.' });
+        return;
+      }
+      const body = sanitizeText(req.body?.body, 4000);
+      if (!body) {
+        res.status(400).json({ error: 'Write a message before sending.' });
+        return;
+      }
+      const conversation = await firestoreGetDocument('chatConversations', req.params.id);
+      if (!conversation || !Array.isArray(conversation.data.participantIds) || !conversation.data.participantIds.includes(user.id)) {
+        res.status(404).json({ error: 'Conversation not found.' });
+        return;
+      }
+      const recipientUserId = conversation.data.participantIds.find((id: string) => id !== user.id);
+      if (!recipientUserId) {
+        res.status(409).json({ error: 'This conversation has no other participant.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      const messageId = crypto.randomUUID();
+      const senderName = user.email || 'HakiConnect user';
+      const message = {
+        id: messageId,
+        conversationId: req.params.id,
+        participantIds: conversation.data.participantIds,
+        senderId: user.id,
+        senderName,
+        body,
+        createdAt: now,
+      };
+      await firestoreSetDocument('chatMessages', messageId, message);
+      const updatedConversation = {
+        ...conversation.data,
+        lastMessage: body.slice(0, 180),
+        lastMessageAt: now,
+        ['unreadFor_' + recipientUserId]: Number(conversation.data['unreadFor_' + recipientUserId] || 0) + 1,
+      };
+      await firestoreSetDocument('chatConversations', req.params.id, updatedConversation, conversation.updateTime);
+      const notificationId = crypto.randomUUID();
+      await firestoreSetDocument('users/' + recipientUserId + '/notifications', notificationId, {
+        id: notificationId,
+        userId: recipientUserId,
+        title: 'New HakiConnect message',
+        body: body.slice(0, 140),
+        read: false,
+        linkPath: '/messages/?conversationId=' + encodeURIComponent(req.params.id),
+        createdAt: now,
+      }).catch((error) => console.error('Message notification failed:', error));
+      res.status(201).json({ message: { id: messageId, senderId: user.id, senderName, body, createdAt: now } });
+    } catch (error) {
+      console.error('Message send failed:', error);
+      res.status(503).json({ error: 'Message could not be sent. Please try again.' });
+    }
+  });
+
   // ==================== VERIFIED LAWYER CASE POOL ====================
   app.get('/api/case-pool', async (req, res) => {
     try {
@@ -3354,7 +3661,9 @@ export async function createApp(options: { serverless?: boolean } = {}) {
   app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
     const db = readDb();
     await hydrateProvidersFromFirestore(db);
+    const communityContacts = await firestoreQuery('communityContacts', [], 500).catch(() => []);
     res.json({
+      communityContacts,
       stats: {
         totalUsers: db.users.length,
         totalProviders: db.providers.length,
@@ -3376,6 +3685,42 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       auditLogs: db.auditLogs.slice(0, 100),
       systemErrors: db.systemErrors.slice(0, 50),
     });
+  });
+
+  app.patch('/api/admin/community-contacts/:id/verify', requireAdmin, async (req, res) => {
+    const adminUser = (req as express.Request & { adminUser: UserRecord }).adminUser;
+    const status = req.body?.verificationStatus;
+    if (!['Pending verification', 'Verified', 'Rejected'].includes(status)) {
+      res.status(400).json({ error: 'Invalid Local Council verification status.' });
+      return;
+    }
+    try {
+      const doc = await firestoreGetDocument('communityContacts', req.params.id);
+      if (!doc) {
+        res.status(404).json({ error: 'Local Council contact not found.' });
+        return;
+      }
+      const updated = {
+        ...doc.data,
+        verificationStatus: status,
+        verificationNote: sanitizeText(req.body?.note, 400) || 'Reviewed by HakiConnect administrator.',
+        updatedAt: new Date().toISOString(),
+        ...(status === 'Verified' ? { lastVerifiedAt: new Date().toISOString() } : {}),
+      };
+      await firestoreSetDocument('communityContacts', req.params.id, updated, doc.updateTime);
+      const notificationId = crypto.randomUUID();
+      await firestoreSetDocument('users/' + updated.ownerUserId + '/notifications', notificationId, {
+        id: notificationId, userId: updated.ownerUserId,
+        title: 'Local Council profile: ' + status,
+        body: 'Your ' + updated.officeTitle + ' profile for ' + updated.village + ' has been updated.',
+        read: false, linkPath: '/messages/', createdAt: new Date().toISOString(),
+      }).catch(() => undefined);
+      addAuditLog(readDb(), adminUser, 'COMMUNITY_CONTACT_VERIFICATION_UPDATED', 'community_contact', req.params.id, 'Status: ' + status);
+      res.json({ contact: { ...updated } });
+    } catch (error) {
+      console.error('Community contact verification failed:', error);
+      res.status(503).json({ error: 'Could not update the Local Council verification status.' });
+    }
   });
 
   app.patch('/api/admin/providers/:id/verify', requireAdmin, async (req, res) => {
