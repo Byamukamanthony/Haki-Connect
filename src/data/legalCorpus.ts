@@ -659,7 +659,7 @@ export const INITIAL_PROVIDERS: LegalProvider[] = [
     verificationStatus: 'Verified',
     verificationSourceNote: 'Makerere University School of Law public legal clinic.',
     lastVerifiedAt: '2026-04-01',
-  },,
+  },
   {
     id: 'prov-demo-haki-chambers',
     name: 'HakiConnect Demo Legal Chambers',
