@@ -604,7 +604,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                   <div className="font-bold text-[#2E7D4F] text-sm">
                     Referral request recorded — {createdReferral.id}
                   </div>
-                  <p className="leading-relaxed">{createdReferral.instructions}</p>
+                  <p className="leading-relaxed">{createdReferral.instructions}</p><p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] leading-5 text-amber-900"><strong>Launch mode:</strong> The planned UGX 20,000 fee has not been collected. Your referral was submitted without payment.</p>
                 </div>
                 <div className="flex justify-end">
                   <button
@@ -621,6 +621,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               </div>
             ) : (
               <form onSubmit={submitReferral} className="space-y-3">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900"><strong>Lawyer referral fee: UGX 20,000 per request.</strong> Payments are not connected yet. You can submit this request now; no payment will be taken. <button type="button" onClick={() => onNavigate('/plans/')} className="ml-1 font-bold underline">View pricing</button></div>
                 <div>
                   <label className="block text-xs font-bold mb-1">Legal Area</label>
                   <select
