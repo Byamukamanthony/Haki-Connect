@@ -659,6 +659,27 @@ async function getFirebaseApiUser(req: express.Request): Promise<{ id: string; e
   return verified ? { id: verified.uid, email: verified.email, emailVerified: verified.emailVerified } : null;
 }
 
+async function linkGuestFirestoreCases(guestToken: string | undefined, userId: string): Promise<void> {
+  if (!guestToken || guestToken.length < 16) return;
+  const guestCases = await firestoreQuery('caseRecords', [{ field: 'guestToken', value: guestToken }], 100);
+  for (const record of guestCases) {
+    const current = await firestoreGetDocument('caseRecords', String(record.id));
+    if (!current || current.data.userId || current.data.guestToken !== guestToken) continue;
+    const linked = { ...current.data, userId, guestToken: '', poolStatus: 'Open' };
+    await firestoreSetDocument('caseRecords', String(record.id), linked, current.updateTime);
+    await firestoreSetDocument('cases', String(record.id), {
+      id: record.id,
+      userId,
+      caseNumber: record.caseNumber,
+      disputeType: record.disputeType,
+      place: record.place,
+      councilLevel: record.councilLevel,
+      status: record.status,
+      createdAt: record.createdAt,
+    }).catch(() => undefined);
+  }
+}
+
 function publicProviderForFirestore(provider: LegalProvider): Record<string, unknown> {
   return {
     id: provider.id,
@@ -1114,6 +1135,9 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       }
 
       linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id);
+      await linkGuestFirestoreCases(req.cookies?.haki_guest, user.id).catch((error) =>
+        console.error('Guest case linking to Firestore failed:', error)
+      );
       writeDb(db);
 
       const sessionToken = signToken({ userId: user.id });
@@ -1124,7 +1148,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     }
   });
 
-  app.post('/api/auth/signup', rateLimit('auth', 20, 60000), (req, res) => {
+  app.post('/api/auth/signup', rateLimit('auth', 20, 60000), async (req, res) => {
     const username = sanitizeText(req.body?.username, 80);
     const email = sanitizeText(req.body?.email, 160).toLowerCase();
     const fullName = sanitizeText(req.body?.fullName, 120);
@@ -1203,6 +1227,9 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     };
     db.users.push(newUser);
     linkGuestCasesToUser(db, req.cookies?.haki_guest, newUser.id);
+    await linkGuestFirestoreCases(req.cookies?.haki_guest, newUser.id).catch((error) =>
+      console.error('Guest case linking to Firestore failed:', error)
+    );
     addNotification(
       db,
       newUser.id,
@@ -1303,7 +1330,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     });
   });
 
-  app.post('/api/auth/otp/verify', rateLimit('otp-verify', 15, 60000), (req, res) => {
+  app.post('/api/auth/otp/verify', rateLimit('otp-verify', 15, 60000), async (req, res) => {
     const phone = normalizePhone(sanitizeText(req.body?.phone, 32));
     const code = sanitizeText(req.body?.code, 12);
     const fullName = sanitizeText(req.body?.fullName, 120);
@@ -1351,6 +1378,9 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       user.updatedAt = new Date().toISOString();
     }
     linkGuestCasesToUser(db, req.cookies?.haki_guest, user.id);
+    await linkGuestFirestoreCases(req.cookies?.haki_guest, user.id).catch((error) =>
+      console.error('Guest case linking to Firestore failed:', error)
+    );
     writeDb(db);
 
     const sessionToken = signToken({ userId: user.id });
