@@ -3710,7 +3710,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         res.status(404).json({ error: 'Local Council contact not found.' });
         return;
       }
-      const updated = {
+      const updated: Record<string, any> = {
         ...doc.data,
         verificationStatus: status,
         verificationNote: sanitizeText(req.body?.note, 400) || 'Reviewed by HakiConnect administrator.',
