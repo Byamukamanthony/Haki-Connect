@@ -86,11 +86,11 @@ export default function HomePage({ onNavigate }: HomePageProps) {
   const greeting = getTimeGreeting(language);
   const visibleSituations = showAllSituations ? t.situations : t.situations.slice(0, 4);
   const featuredScenarios = [
-    { id: 'family_arrested', image: HAKI_IMAGES.ulsChambers, title: 'Arrest & Bail', eyebrow: 'Urgent Legal Guide', description: 'What to do after an arrest, how police bond works and how to apply for court bail.', detail: 'Know the 48-hour rule and the difference between police bond and court bail.', action: 'A family member has been arrested.' },
-    { id: 'land_dispute', image: HAKI_IMAGES.heroJustice, title: 'Land Disputes', eyebrow: 'Property & Land', description: 'Get guidance on boundary conflicts, ownership claims, evictions and land documents.', detail: 'Understand your options before signing, paying or leaving land.', action: 'I need help with a land dispute.' },
-    { id: 'domestic_violence', image: HAKI_IMAGES.fidaClinic, title: 'Domestic Violence', eyebrow: 'Safety & Protection', description: 'Learn about protection, reporting abuse and finding legal or community support.', detail: 'Your safety comes first. Find practical steps and support.', action: 'I am experiencing domestic violence.' },
-    { id: 'child_protection', image: HAKI_IMAGES.refugeeClinic, title: 'Child Protection', eyebrow: 'Children & Family', description: 'Know where to seek help when a child is unsafe, neglected or exploited.', detail: 'Understand reporting options and ways to protect a child.', action: 'My child needs legal protection.' },
-    { id: 'court_procedures', image: HAKI_IMAGES.justiceCentres, title: 'Court Procedures', eyebrow: 'Going to Court', description: 'Get a clearer idea of court processes, documents, hearings and what to expect.', detail: 'Prepare for the next step and understand the process.', action: 'I need information about court procedures.' },
+    { id: 'family_arrested', image: undefined as string | undefined, title: 'Arrest & Bail', eyebrow: 'Urgent Legal Guide', description: 'What to do after an arrest, how police bond works and how to apply for court bail.', detail: 'Know the 48-hour rule and the difference between police bond and court bail.', action: 'A family member has been arrested.' },
+    { id: 'land_dispute', image: HAKI_IMAGES.farmland, title: 'Land Disputes', eyebrow: 'Property & Land', description: 'Get guidance on boundary conflicts, ownership claims, evictions and land documents.', detail: 'Understand your options before signing, paying or leaving land.', action: 'I need help with a land dispute.' },
+    { id: 'domestic_violence', image: HAKI_IMAGES.womenCooperative, title: 'Domestic Violence', eyebrow: 'Safety & Protection', description: 'Learn about protection, reporting abuse and finding legal or community support.', detail: 'Your safety comes first. Find practical steps and support.', action: 'I am experiencing domestic violence.' },
+    { id: 'child_protection', image: HAKI_IMAGES.schoolchildren, title: 'Child Protection', eyebrow: 'Children & Family', description: 'Know where to seek help when a child is unsafe, neglected or exploited.', detail: 'Understand reporting options and ways to protect a child.', action: 'My child needs legal protection.' },
+    { id: 'court_procedures', image: HAKI_IMAGES.highCourtKampala, title: 'Court Procedures', eyebrow: 'Going to Court', description: 'Get a clearer idea of court processes, documents, hearings and what to expect.', detail: 'Prepare for the next step and understand the process.', action: 'I need information about court procedures.' },
   ].map((scenario) => ({
     ...scenario,
     label: t.situations.find((item) => item.id === scenario.id)?.label ?? scenario.action,
@@ -141,20 +141,24 @@ export default function HomePage({ onNavigate }: HomePageProps) {
             </p>
           </section>
 
-          {/* 2. Signature Bento Grid — Documentary Photography + Calm Legal Actions */}
+          {/* 2. Signature Bento Grid — Real Ugandan Photography (no photo on Arrest & Bail) + Calm Actions */}
           <section className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
 
-            {/* Featured legal help carousel with real editorial photography */}
-            <div className="md:col-span-6 relative isolate overflow-hidden rounded-2xl border border-[#32164B]/25 bg-[#28133C] p-5 text-white sm:p-6 flex min-h-[320px] flex-col">
-              <ResilientPhoto
-                src={activeScenario.image}
-                alt={activeScenario.title}
-                className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-[#190C26]/95 via-[#251238]/80 to-[#190C26]/45"
-              />
+            {/* Featured legal help carousel */}
+            <div className="md:col-span-6 relative isolate overflow-hidden rounded-2xl border border-[#32164B]/25 bg-gradient-to-br from-[#5B2A86] via-[#4C246E] to-[#3B1B56] p-5 text-white sm:p-6 flex min-h-[320px] flex-col">
+              {activeScenario.image && (
+                <>
+                  <ResilientPhoto
+                    src={activeScenario.image}
+                    alt={activeScenario.title}
+                    className="absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-[#190C26]/95 via-[#251238]/80 to-[#190C26]/45"
+                  />
+                </>
+              )}
               <div className="relative flex items-center justify-between gap-3">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#EFE4FA]">
                   {activeScenario.eyebrow} · Uganda

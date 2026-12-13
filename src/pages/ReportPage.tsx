@@ -187,8 +187,8 @@ export default function ReportPage({ onNavigate }: ReportPageProps) {
         <div className="rounded-2xl border border-[#E8E7E3] bg-white overflow-hidden grid grid-cols-1 sm:grid-cols-[0.42fr_0.58fr]">
           <div className="relative h-36 sm:h-auto min-h-[132px] bg-[#EBE6DF]">
             <ResilientPhoto
-              src={HAKI_IMAGES.justiceCentres}
-              alt="Regional Ugandan Local Council and magistrate court courtyard"
+              src={HAKI_IMAGES.highCourtKampala}
+              alt="High Court of Uganda building in Kampala"
               fallbackTitle="Local Council & Court Routing"
               fallbackSubtitle="Private Case Intake"
               className="w-full h-full object-cover object-center"

@@ -272,8 +272,8 @@ export default function SupportPage({ onNavigate }: SupportPageProps) {
           <div className="rounded-2xl bg-white border border-[#E8E7E3] overflow-hidden">
             <div className="relative h-40 sm:h-44 w-full bg-[#EBE6DF]">
               <ResilientPhoto
-                src={HAKI_IMAGES.fidaClinic}
-                alt="Ugandan legal advocate reviewing family support and land documents with a mother"
+                src={HAKI_IMAGES.womenCooperative}
+                alt="Ugandan women meeting together in a community cooperative outreach session"
                 fallbackTitle="Family Support & Protection"
                 fallbackSubtitle="FIDA-Uganda · Sauti 116 · District Probation Desks"
                 className="w-full h-full object-cover object-center"

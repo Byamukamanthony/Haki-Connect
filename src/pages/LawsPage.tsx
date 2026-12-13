@@ -90,8 +90,8 @@ export default function LawsPage({ onNavigate }: LawsPageProps) {
           </div>
           <div className="relative min-h-[140px] hidden md:block bg-[#EBE6DF]">
             <ResilientPhoto
-              src={HAKI_IMAGES.heroJustice}
-              alt="Ugandan legal resource library with bound statutes and mediation desk"
+              src={HAKI_IMAGES.parliament}
+              alt="Parliament of the Republic of Uganda building in Kampala"
               fallbackTitle="Uganda Law Library"
               className="w-full h-full object-cover object-center"
             />
