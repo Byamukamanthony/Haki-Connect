@@ -680,6 +680,54 @@ async function linkGuestFirestoreCases(guestToken: string | undefined, userId: s
   }
 }
 
+
+async function hydrateProvidersFromFirestore(db: Database): Promise<void> {
+  try {
+    const storedProviders = await firestoreQuery('providers', [], 500);
+    for (const stored of storedProviders) {
+      const restoredProvider = {
+        id: String(stored.id),
+        ownerUserId: stored.ownerUserId || undefined,
+        parentProviderId: stored.parentProviderId || undefined,
+        name: String(stored.name || 'Legal provider'),
+        providerType: stored.providerType,
+        district: String(stored.district || ''),
+        town: String(stored.town || ''),
+        locationDetails: String(stored.locationDetails || ''),
+        specialties: Array.isArray(stored.specialties) ? stored.specialties : [],
+        offersLegalAid: Boolean(stored.offersLegalAid),
+        proBonoNotes: String(stored.proBonoNotes || ''),
+        serviceDistricts: Array.isArray(stored.serviceDistricts) ? stored.serviceDistricts : [],
+        languages: Array.isArray(stored.languages) ? stored.languages : ['English'],
+        phone: String(stored.phone || ''),
+        email: String(stored.email || ''),
+        website: String(stored.website || ''),
+        officeHours: String(stored.officeHours || ''),
+        bio: String(stored.bio || ''),
+        ulsRollNumber: String(stored.ulsRollNumber || ''),
+        hasPrivateCertificate: Boolean(stored.hasPrivateCertificate),
+        isDemo: Boolean(stored.isDemo),
+        verificationStatus: stored.verificationStatus,
+        verificationSourceNote: String(stored.verificationSourceNote || ''),
+        lastVerifiedAt: String(stored.lastVerifiedAt || ''),
+      } as LegalProvider;
+      const existingIndex = db.providers.findIndex((provider) => provider.id === restoredProvider.id);
+      if (existingIndex >= 0) {
+        const privateStorageName = (db.providers[existingIndex] as LegalProvider & { certificateStorageName?: string }).certificateStorageName;
+        db.providers[existingIndex] = {
+          ...db.providers[existingIndex],
+          ...restoredProvider,
+          ...(privateStorageName ? { certificateStorageName: privateStorageName } : {}),
+        } as LegalProvider;
+      } else {
+        db.providers.push(restoredProvider);
+      }
+    }
+  } catch (error) {
+    console.error('Persistent provider directory lookup unavailable:', error);
+  }
+}
+
 function publicProviderForFirestore(provider: LegalProvider): Record<string, unknown> {
   return {
     id: provider.id,
@@ -2268,50 +2316,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     const verifiedOnly = req.query?.verifiedOnly === 'true';
 
     const db = readDb();
-    try {
-      const storedProviders = await firestoreQuery('providers', [], 500);
-      for (const stored of storedProviders) {
-        const restoredProvider = {
-          id: String(stored.id),
-          ownerUserId: stored.ownerUserId || undefined,
-          parentProviderId: stored.parentProviderId || undefined,
-          name: String(stored.name || 'Legal provider'),
-          providerType: stored.providerType,
-          district: String(stored.district || ''),
-          town: String(stored.town || ''),
-          locationDetails: String(stored.locationDetails || ''),
-          specialties: Array.isArray(stored.specialties) ? stored.specialties : [],
-          offersLegalAid: Boolean(stored.offersLegalAid),
-          proBonoNotes: String(stored.proBonoNotes || ''),
-          serviceDistricts: Array.isArray(stored.serviceDistricts) ? stored.serviceDistricts : [],
-          languages: Array.isArray(stored.languages) ? stored.languages : ['English'],
-          phone: String(stored.phone || ''),
-          email: String(stored.email || ''),
-          website: String(stored.website || ''),
-          officeHours: String(stored.officeHours || ''),
-          bio: String(stored.bio || ''),
-          ulsRollNumber: String(stored.ulsRollNumber || ''),
-          hasPrivateCertificate: Boolean(stored.hasPrivateCertificate),
-          isDemo: Boolean(stored.isDemo),
-          verificationStatus: stored.verificationStatus,
-          verificationSourceNote: String(stored.verificationSourceNote || ''),
-          lastVerifiedAt: String(stored.lastVerifiedAt || ''),
-        } as LegalProvider;
-        const existingIndex = db.providers.findIndex((provider) => provider.id === restoredProvider.id);
-        if (existingIndex >= 0) {
-          const privateStorageName = (db.providers[existingIndex] as LegalProvider & { certificateStorageName?: string }).certificateStorageName;
-          db.providers[existingIndex] = {
-            ...db.providers[existingIndex],
-            ...restoredProvider,
-            ...(privateStorageName ? { certificateStorageName: privateStorageName } : {}),
-          } as LegalProvider;
-        } else {
-          db.providers.push(restoredProvider);
-        }
-      }
-    } catch (error) {
-      console.error('Persistent provider directory lookup unavailable:', error);
-    }
+    await hydrateProvidersFromFirestore(db);
     const providerById = new Map(db.providers.map((provider) => [provider.id, provider]));
     let list = db.providers.map((p) => ({
       ...p,
@@ -2501,6 +2506,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
       return;
     }
     const db = readDb();
+    await hydrateProvidersFromFirestore(db);
     const provider = db.providers.find((p) => p.id === req.params.id);
     if (!provider) {
       res.status(404).json({ error: 'Provider profile not found.' });
@@ -3327,8 +3333,9 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     next();
   };
 
-  app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+  app.get('/api/admin/overview', requireAdmin, async (_req, res) => {
     const db = readDb();
+    await hydrateProvidersFromFirestore(db);
     res.json({
       stats: {
         totalUsers: db.users.length,
