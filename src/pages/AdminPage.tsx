@@ -44,6 +44,7 @@ interface AdminOverviewResponse {
   errorReports: ErrorReportItem[];
   auditLogs: AuditLogEntry[];
   systemErrors: Array<{ id: string; route: string; message: string; createdAt: string }>;
+  communityContacts: Array<{ id: string; name: string; officeTitle: string; district: string; subCounty: string; parish: string; village: string; phone: string; ownerUserId: string; verificationStatus: string; verificationNote: string }>;
 }
 
 const VERIFICATION_OPTIONS: VerificationStatus[] = [
@@ -67,7 +68,7 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
   const { user } = useApp();
   const [data, setData] = useState<AdminOverviewResponse | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'verification' | 'users' | 'institutions' | 'reports' | 'logs'
+    'verification' | 'community' | 'users' | 'institutions' | 'reports' | 'logs'
   >('verification');
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState('');
@@ -110,6 +111,24 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
       setLoading(false);
     }
   }, [user?.role]);
+
+  const handleVerifyCommunityContact = async (id: string, verificationStatus: 'Pending verification' | 'Verified' | 'Rejected') => {
+    setFeedback('');
+    setErrorMsg('');
+    try {
+      const res = await fetch('/api/admin/community-contacts/' + encodeURIComponent(id) + '/verify', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verificationStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not update Local Council verification.');
+      setFeedback('Local Council profile updated: ' + verificationStatus);
+      await loadOverview();
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Could not update Local Council verification.');
+    }
+  };
 
   const handleDownloadCert = async (prov: LegalProvider) => {
     setErrorMsg('');
@@ -317,6 +336,7 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
           <div className="flex flex-wrap gap-2">
             {[
               { id: 'verification', label: 'Verification Queue', icon: ShieldCheck },
+              { id: 'community', label: 'LC Chairpersons', icon: MapPin },
               { id: 'users', label: 'Users & Roles', icon: Users },
               { id: 'institutions', label: 'Public Institutions', icon: MapPin },
               { id: 'reports', label: 'Error Reports', icon: FileWarning },
@@ -340,6 +360,32 @@ export default function AdminPage({ onNavigate }: AdminPageProps) {
               );
             })}
           </div>
+
+          {activeTab === 'community' && (
+            <section className="space-y-3">
+              <div className="rounded-xl border border-[#E4D9F2] bg-white p-3 text-xs leading-5 text-[#6B6475]">
+                Verify a Local Council office holder before they can appear in client messaging. Confirm their identity and actual office through independent local records before approving.
+              </div>
+              {(data.communityContacts || []).map((contact) => (
+                <article key={contact.id} className="rounded-2xl border border-[#E4D9F2] bg-white p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-display font-bold text-sm text-[#211A2B]">{contact.name}</h3>
+                      <p className="mt-1 text-xs text-[#6B6475]">{contact.officeTitle} · {contact.village}, {contact.parish}, {contact.subCounty}, {contact.district}</p>
+                      <p className="mt-1 text-xs text-[#6B6475]">{contact.phone}</p>
+                    </div>
+                    <span className="rounded-full bg-[#F3EEF9] px-3 py-1 text-[10px] font-bold text-[#5B2A86]">{contact.verificationStatus}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(['Pending verification', 'Verified', 'Rejected'] as const).map((status) => (
+                      <button key={status} type="button" onClick={() => void handleVerifyCommunityContact(contact.id, status)} className={'rounded-full px-3 py-2 text-[10px] font-bold ' + (status === 'Verified' ? 'bg-[#2E7D4F] text-white' : status === 'Rejected' ? 'bg-[#8A1F11] text-white' : 'bg-[#F3EEF9] text-[#5B2A86]')}>{status}</button>
+                    ))}
+                  </div>
+                </article>
+              ))}
+              {(!data.communityContacts || data.communityContacts.length === 0) && <div className="rounded-2xl border border-dashed border-[#DED5E8] p-7 text-center text-xs text-[#81778B]">No Local Council profiles have been submitted yet.</div>}
+            </section>
+          )}
 
           {activeTab === 'verification' && (
             <section className="space-y-3">
