@@ -856,6 +856,9 @@ export default function AskPage({ onNavigate }: AskPageProps) {
                                 {provider.parentProviderName && (
                                   <p className="text-[11px] text-[#6B6475]">Member of {provider.parentProviderName}</p>
                                 )}
+                                {provider.contactPerson && (
+                                  <p className="text-[11px] text-[#6B6475]">Intake contact: {provider.contactPerson}</p>
+                                )}
                               </div>
                               <span className="text-[10px] font-bold text-[#2E7D4F]">Verified profile</span>
                             </div>
