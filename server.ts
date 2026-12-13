@@ -615,7 +615,7 @@ async function firestoreSetDocument(
 ): Promise<any> {
   const query = updateTime
     ? '?currentDocument.updateTime=' + encodeURIComponent(updateTime)
-    : '?currentDocument.exists=false';
+    : '';
   const fields = Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encodeFirestoreValue(value)]));
   return firestoreRequest('/' + collectionName + '/' + encodeURIComponent(documentId) + query, {
     method: 'PATCH',
@@ -2196,7 +2196,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
   });
 
   // ==================== LEGAL DIRECTORY & PORTAL ====================
-  app.get('/api/providers', (req, res) => {
+  app.get('/api/providers', async (req, res) => {
     const q = sanitizeText(req.query?.q, 120).toLowerCase();
     const district = sanitizeText(req.query?.district, 80).toLowerCase();
     const specialty = sanitizeText(req.query?.specialty, 80).toLowerCase();
@@ -2204,6 +2204,11 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     const verifiedOnly = req.query?.verifiedOnly === 'true';
 
     const db = readDb();
+    // Mirror any profiles currently present in the application store so the secure case pool can
+    // apply verification, ownership, practice-area and parent-organisation checks in Firestore.
+    await Promise.all(db.providers.filter((provider) => provider.ownerUserId).map((provider) =>
+      firestoreSetDocument('providers', provider.id, publicProviderForFirestore(provider)).catch(() => undefined)
+    ));
     const providerById = new Map(db.providers.map((provider) => [provider.id, provider]));
     let list = db.providers.map((p) => ({
       ...p,
