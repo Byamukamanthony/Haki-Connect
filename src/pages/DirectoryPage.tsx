@@ -156,7 +156,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   };
 
   const openReferralModal = (prov: LegalProvider) => {
-    if (prov.isDemo) {
+    if (prov.isDemo || !prov.canReceivePlatformReferrals) {
       setSelectedProfile(prov);
       return;
     }
@@ -177,7 +177,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
     const target = providers.find((provider) => provider.id === providerId);
     if (!target) return;
     window.history.replaceState({}, '', '/directory/');
-    if (user) openReferralModal(target);
+    if (user && target.canReceivePlatformReferrals && !target.isDemo) openReferralModal(target);
     else setSelectedProfile(target);
     // The query parameter is consumed once so ordinary filter changes do not reopen the modal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,7 +409,9 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                   </div>
 
                   <div className="flex items-center gap-2 pt-3 border-t border-[#F3EEF9]">
-                    {!p.isDemo ? (
+                    {p.isDemo ? (
+                      <span className="text-[11px] font-bold text-amber-800">Demo — no referrals</span>
+                    ) : p.canReceivePlatformReferrals ? (
                       <button
                         type="button"
                         onClick={() => openReferralModal(p)}
@@ -419,7 +421,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                         {t.requestReferral}
                       </button>
                     ) : (
-                      <span className="text-[11px] font-bold text-amber-800">Demo — no referrals</span>
+                      <span className="text-[11px] font-semibold text-[#6B6475]">Contact directly</span>
                     )}
                     <button
                       type="button"
@@ -530,7 +532,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               </div>
             </div>
             <p className="text-xs text-[#6B6475]">{selectedProfile.verificationSourceNote}</p>
-            {!selectedProfile.isDemo && (
+            {!selectedProfile.isDemo && selectedProfile.canReceivePlatformReferrals ? (
               <div className="flex justify-end">
                 <button
                   type="button"
@@ -544,7 +546,11 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                   {t.requestReferral}
                 </button>
               </div>
-            )}
+            ) : !selectedProfile.isDemo ? (
+              <p className="rounded-xl bg-[#FAF8FD] p-3 text-xs text-[#6B6475]">
+                This provider is listed as an external contact and is not yet receiving referrals through HakiConnect. Please contact them directly using the published details above and confirm current intake.
+              </p>
+            ) : null}
           </div>
         </div>
       )}
