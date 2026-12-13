@@ -2513,7 +2513,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
     });
   };
 
-  app.post('/api/providers/:id/certificate', handleCertUpload, (req, res) => {
+  app.post('/api/providers/:id/certificate', handleCertUpload, async (req, res) => {
     const user = getAuthenticatedUser(req);
     if (!user) {
       res.status(401).json({ error: 'Authentication required.' });
