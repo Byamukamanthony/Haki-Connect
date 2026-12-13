@@ -2297,7 +2297,19 @@ export async function createApp(options: { serverless?: boolean } = {}) {
   });
 
   app.post('/api/providers/register', async (req, res) => {
-    const user = getAuthenticatedUser(req);
+    const sessionUser = getAuthenticatedUser(req);
+    const firebaseUser = sessionUser ? null : await getFirebaseApiUser(req).catch(() => null);
+    const user = sessionUser || (firebaseUser ? ({
+      id: firebaseUser.id,
+      username: firebaseUser.email ? firebaseUser.email.split('@')[0] : 'HakiConnect user',
+      email: firebaseUser.email,
+      preferredLanguage: 'English',
+      role: 'general_user',
+      authProvider: 'google',
+      passwordHash: '',
+      salt: '',
+      createdAt: new Date().toISOString(),
+    } as UserRecord) : null);
     if (!user) {
       res.status(401).json({ error: 'Please sign in before registering a lawyer, firm, or legal aid profile.' });
       return;
@@ -2337,6 +2349,15 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         (p) => p.id === parentProviderId && p.ownerUserId === user.id &&
           (p.providerType === 'law_firm' || p.providerType === 'legal_aid_org')
       );
+      if (!parentProvider) {
+        const storedParent = await firestoreGetDocument('providers', parentProviderId).catch(() => null);
+        if (
+          storedParent?.data?.ownerUserId === user.id &&
+          (storedParent.data.providerType === 'law_firm' || storedParent.data.providerType === 'legal_aid_org')
+        ) {
+          parentProvider = storedParent.data as LegalProvider;
+        }
+      }
       if (!parentProvider || providerType !== 'lawyer') {
         res.status(403).json({ error: 'A lawyer can only be added to a law firm or legal-aid organisation that you manage.' });
         return;
