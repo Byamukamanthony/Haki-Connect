@@ -1688,6 +1688,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           district: item.district,
           urgency: item.urgency,
           summary: item.poolSummary,
+          matchingSpecialties: item.matchingSpecialties || [],
           status: item.poolStatus,
           createdAt: item.createdAt,
           claimedByProviderId: item.claimedByProviderId || '',
