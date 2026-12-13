@@ -847,7 +847,8 @@ function getProviderRecommendations(
       offersLegalAid: provider.offersLegalAid || contactProvider.offersLegalAid,
       phone: provider.phone || contactProvider.phone,
       email: provider.email || contactProvider.email,
-      ...(provider.website || contactProvider.website
+      ...((provider.website || contactProvider.website) &&
+      /^https?:\/\//i.test(provider.website || contactProvider.website || '')
         ? { website: provider.website || contactProvider.website }
         : {}),
       ...(parent ? { parentProviderName: parent.name } : {}),
