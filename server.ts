@@ -1728,6 +1728,7 @@ export async function createApp(options: { serverless?: boolean } = {}) {
           createdAt: item.createdAt,
           claimedByProviderId: item.claimedByProviderId || '',
           citizenConsent: item.citizenConsent === true,
+          canRequest: Boolean(item.userId),
         }));
       res.json({ cases: visible, verifiedProfiles: verifiedLawyers.map((p) => ({ id: p.id, name: p.name, specialties: p.specialties, parentProviderId: p.parentProviderId || '' })) });
     } catch (error) {
@@ -1762,6 +1763,10 @@ export async function createApp(options: { serverless?: boolean } = {}) {
         return;
       }
       const record = caseDoc.data;
+      if (!record.userId) {
+        res.status(409).json({ error: 'This report must be linked to a HakiConnect account before a lawyer can request it. The citizen can sign in or create an account to link the report.' });
+        return;
+      }
       if (record.poolStatus !== 'Open') {
         res.status(409).json({ error: 'Another lawyer has already requested this case. It is no longer available.' });
         return;
