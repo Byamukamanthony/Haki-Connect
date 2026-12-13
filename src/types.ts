@@ -56,6 +56,7 @@ export interface ChatMessage {
   citations?: Array<{ title: string; section: string; pdfUrl?: string; officialUrl?: string }>;
   mapLinks?: Array<{ title: string; uri: string; snippets?: string[] }>;
   crisisAlert?: boolean;
+  recommendedProviders?: ProviderRecommendation[];
 }
 
 export interface SavedConversation {
@@ -87,11 +88,34 @@ export type LegalSpecialty =
   | 'Constitutional law'
   | 'Immigration law';
 
+export interface ProviderRecommendation {
+  id: string;
+  name: string;
+  providerType: 'lawyer' | 'law_firm' | 'legal_aid_org';
+  district: string;
+  town: string;
+  specialties: LegalSpecialty[];
+  offersLegalAid: boolean;
+  phone: string;
+  email: string;
+  website?: string;
+  parentProviderName?: string;
+  referralNotes?: string;
+  verificationStatus: VerificationStatus;
+}
+
 export interface LegalProvider {
   id: string;
   ownerUserId?: string;
   /** Parent law firm or legal-aid organisation when this is a lawyer profile managed by that institution. */
   parentProviderId?: string;
+  parentProviderName?: string;
+  /** Demo records are fictional and must never accept referrals or be shown as real contacts. */
+  isDemo?: boolean;
+  /** Publicly confirmed districts served by this provider, where known. */
+  serviceDistricts?: string[];
+  /** Important limits or instructions to disclose before referring a user. */
+  referralNotes?: string;
   name: string;
   providerType: 'lawyer' | 'law_firm' | 'legal_aid_org';
   district: string;
