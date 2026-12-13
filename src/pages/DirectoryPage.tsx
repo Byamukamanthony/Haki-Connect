@@ -384,6 +384,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                     {p.parentProviderName && (
                       <p className="text-[11px] font-semibold text-[#5B2A86]">Member of {p.parentProviderName}</p>
                     )}
+                    {p.contactPerson && <p className="text-[11px] text-[#6B6475]">Contact: {p.contactPerson}</p>}
                     {p.isDemo && (
                       <p className="text-[11px] font-semibold text-amber-800">Fictional sample profile — not a real advocate or contact.</p>
                     )}
@@ -518,6 +519,7 @@ export default function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                   </a>
                 </div>
               )}
+              {selectedProfile.contactPerson && <div className="flex items-center gap-2"><UserCheck className="w-4 h-4 text-[#5B2A86]" /><span>Contact: {selectedProfile.contactPerson}</span></div>}
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[#5B2A86]" />
                 <span>{selectedProfile.officeHours}</span>
