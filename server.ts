@@ -854,6 +854,7 @@ export function getProviderRecommendations(
       ...(provider.contactPerson || contactProvider.contactPerson
         ? { contactPerson: provider.contactPerson || contactProvider.contactPerson }
         : {}),
+      canReceivePlatformReferrals: Boolean(provider.ownerUserId || contactProvider.ownerUserId),
       ...(provider.referralNotes || contactProvider.referralNotes
         ? { referralNotes: provider.referralNotes || contactProvider.referralNotes }
         : {}),
@@ -1682,6 +1683,9 @@ async function createApp(options: { serverless?: boolean } = {}) {
       ...(p.parentProviderId && providerById.has(p.parentProviderId)
         ? { parentProviderName: providerById.get(p.parentProviderId)?.name }
         : {}),
+      canReceivePlatformReferrals: Boolean(
+        p.ownerUserId || (p.parentProviderId && providerById.get(p.parentProviderId)?.ownerUserId)
+      ),
       // Ensure private storage fields are never leaked
       certificateStorageName: undefined,
     }));
@@ -1973,6 +1977,15 @@ async function createApp(options: { serverless?: boolean } = {}) {
       res.status(400).json({ error: 'This is a demonstration profile and cannot receive real referrals. Please choose a live provider.' });
       return;
     }
+    const providerOrganisation = provider.parentProviderId
+      ? db.providers.find((p) => p.id === provider.parentProviderId)
+      : undefined;
+    if (!provider.ownerUserId && !providerOrganisation?.ownerUserId) {
+      res.status(409).json({
+        error: 'This provider is not yet receiving referrals through HakiConnect. Please contact them directly using the published contact details.',
+      });
+      return;
+    }
     if (!summary || summary.length < 5) {
       res.status(400).json({ error: 'Please briefly describe the help you need.' });
       return;
@@ -2017,10 +2030,20 @@ async function createApp(options: { serverless?: boolean } = {}) {
     addNotification(
       db,
       user.id,
-      `Referral ${referral.id} created`,
-      `Your referral request was recorded. Contact ${parentProvider?.name || provider.name} directly to confirm intake; HakiConnect has not yet delivered or received acceptance of the request.`,
+      `Referral ${referral.id} recorded`,
+      `Your request is now visible in the HakiConnect portal for ${parentProvider?.name || provider.name}. The provider must review it and confirm whether they can take the case.`,
       '/account/cases/'
     );
+    const providerOwnerId = provider.ownerUserId || parentProvider?.ownerUserId;
+    if (providerOwnerId && providerOwnerId !== user.id) {
+      addNotification(
+        db,
+        providerOwnerId,
+        'New legal referral request',
+        `A user requested help with ${referral.specialty} in ${referral.district}. Review the request in your HakiConnect portal.`,
+        '/portal/'
+      );
+    }
     writeDb(db);
     res.json({ referral });
   });
